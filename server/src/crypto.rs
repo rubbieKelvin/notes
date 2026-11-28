@@ -1,5 +1,8 @@
-use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit, Nonce};
-use base64::{engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}, Engine};
+use aes_gcm::{Aes256Gcm, KeyInit, Nonce, aead::Aead};
+use base64::{
+    Engine,
+    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+};
 use sha2::{Digest, Sha256};
 
 const NONCE_LEN: usize = 12;
@@ -16,7 +19,10 @@ impl Cipher {
     pub fn encrypt(&self, plaintext: &str) -> Vec<u8> {
         let mut nonce = [0u8; NONCE_LEN];
         rand::fill(&mut nonce);
-        let ct = self.0.encrypt(&Nonce::from(nonce), plaintext.as_bytes()).expect("aes-gcm encrypt");
+        let ct = self
+            .0
+            .encrypt(&Nonce::from(nonce), plaintext.as_bytes())
+            .expect("aes-gcm encrypt");
         [nonce.as_slice(), &ct].concat()
     }
 
@@ -50,7 +56,10 @@ mod tests {
         assert_eq!(c.decrypt(&blob).as_deref(), Some("sk-ant-secret"));
         let mut bad = blob.clone();
         *bad.last_mut().unwrap() ^= 1;
-        assert!(c.decrypt(&bad).is_none(), "tampered ciphertext must not decrypt");
+        assert!(
+            c.decrypt(&bad).is_none(),
+            "tampered ciphertext must not decrypt"
+        );
         assert_ne!(c.encrypt("x"), c.encrypt("x"), "nonces must differ");
         assert!(Cipher::from_base64("too-short").is_none());
     }

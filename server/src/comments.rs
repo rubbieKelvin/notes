@@ -185,6 +185,7 @@ pub async fn list(
     } else {
         Vec::new()
     };
+
     return Ok(Json(json!({
         "enabled": a.enabled,
         "can_comment": a.enabled && a.can_read,
@@ -220,12 +221,14 @@ pub async fn post(
     Json(b): Json<NewComment>,
 ) -> Res<(StatusCode, Json<Value>)> {
     let a = access(&s, user.as_ref(), doc).await?;
+
     if !a.enabled {
         return Err(AppError::new(
             StatusCode::FORBIDDEN,
             "comments are turned off for this note",
         ));
     }
+
     let body = b.body.trim();
     if body.is_empty() || body.chars().count() > MAX_BODY {
         return Err(AppError::new(
@@ -233,6 +236,7 @@ pub async fn post(
             format!("comments are 1–{MAX_BODY} characters"),
         ));
     }
+
     let guest_name = match &user {
         Some(_) => None,
         None => {
@@ -262,6 +266,7 @@ pub async fn post(
             Some(name.to_string())
         }
     };
+
     if let Some(p) = b.parent_id {
         // Replies go under a top-level comment of the same note.
         let ok: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM comments WHERE id = $1 AND doc_id = $2 AND parent_id IS NULL)")
@@ -276,6 +281,7 @@ pub async fn post(
             ));
         }
     }
+
     sqlx::query("INSERT INTO comments (doc_id, parent_id, user_id, guest_name, body) VALUES ($1, $2, $3, $4, $5)")
         .bind(doc)
         .bind(b.parent_id)
@@ -284,10 +290,11 @@ pub async fn post(
         .bind(body)
         .execute(&s.db)
         .await?;
-    Ok((
+
+    return Ok((
         StatusCode::CREATED,
         Json(json!({ "comments": thread(&s, doc, user.as_ref(), a.owner).await? })),
-    ))
+    ));
 }
 
 pub async fn delete(
@@ -300,22 +307,26 @@ pub async fn delete(
         .fetch_optional(&s.db)
         .await?
         .ok_or_else(not_found)?;
+
     let a = access(&s, Some(&user), doc).await?;
+
     let r = sqlx::query("DELETE FROM comments WHERE id = $1 AND ($2 OR user_id = $3)")
         .bind(id)
         .bind(a.owner)
         .bind(user.id)
         .execute(&s.db)
         .await?;
+
     if r.rows_affected() == 0 {
         return Err(AppError::new(
             StatusCode::FORBIDDEN,
             "only its author or the note's owner can delete a comment",
         ));
     }
-    Ok(Json(
+
+    return Ok(Json(
         json!({ "comments": thread(&s, doc, Some(&user), a.owner).await? }),
-    ))
+    ));
 }
 
 #[derive(Deserialize)]
@@ -355,9 +366,10 @@ pub async fn react_comment(
         ));
     }
     toggle(&s, On::Comment, id, user.id, &b.emoji).await?;
-    Ok(Json(
+
+    return Ok(Json(
         json!({ "comments": thread(&s, doc, Some(&user), a.owner).await? }),
-    ))
+    ));
 }
 
 async fn toggle(s: &AppState, on: On, id: Uuid, user: Uuid, emoji: &str) -> Res<()> {
@@ -375,15 +387,16 @@ async fn toggle(s: &AppState, on: On, id: Uuid, user: Uuid, emoji: &str) -> Res<
             .execute(&s.db)
             .await?;
     }
-    Ok(())
+
+    return Ok(());
 }
 
 async fn note_reaction_list(s: &AppState, doc: Uuid, user: Option<Uuid>) -> Res<Vec<Reaction>> {
-    Ok(reactions_of(s, On::Note, &[doc], user)
+    return Ok(reactions_of(s, On::Note, &[doc], user)
         .await?
         .into_iter()
         .map(|(_, r)| r)
-        .collect())
+        .collect());
 }
 
 async fn public_note(s: &AppState, doc: Uuid) -> Res<()> {
@@ -405,9 +418,9 @@ pub async fn note_reactions(
     Path(doc): Path<Uuid>,
 ) -> Res<Json<Value>> {
     public_note(&s, doc).await?;
-    Ok(Json(
+    return Ok(Json(
         json!({ "emoji": EMOJI, "can_react": user.is_some(), "reactions": note_reaction_list(&s, doc, user.map(|u| u.id)).await? }),
-    ))
+    ));
 }
 
 pub async fn react_note(
@@ -419,9 +432,9 @@ pub async fn react_note(
     check_emoji(&b.emoji)?;
     public_note(&s, doc).await?;
     toggle(&s, On::Note, doc, user.id, &b.emoji).await?;
-    Ok(Json(
+    return Ok(Json(
         json!({ "emoji": EMOJI, "can_react": true, "reactions": note_reaction_list(&s, doc, Some(user.id)).await? }),
-    ))
+    ));
 }
 
 #[derive(Deserialize)]
@@ -445,5 +458,5 @@ pub async fn set_enabled(
     if r.rows_affected() == 0 {
         return Err(not_found());
     }
-    Ok(Json(json!({ "enabled": b.enabled })))
+    return Ok(Json(json!({ "enabled": b.enabled })));
 }

@@ -8,7 +8,10 @@ pub enum Driver {
     /// Dev/CI: write the message to `dir` as JSON and return the filename. Nothing leaves the machine.
     Fs { dir: String },
     /// Production: POST to Resend and return its message id.
-    Resend { api_key: String, http: reqwest::Client },
+    Resend {
+        api_key: String,
+        http: reqwest::Client,
+    },
 }
 
 impl Driver {
@@ -26,19 +29,35 @@ async fn send_fs(dir: &str, msg: &Message) -> Result<String, EmailError> {
     let filename = format!("{stamp}-{}.json", slugify(&msg.subject));
     let body = json!({ "to": msg.to, "from": msg.from, "subject": msg.subject, "html": msg.html, "text": msg.text, "reply_to": msg.reply_to });
     let pretty = serde_json::to_vec_pretty(&body).map_err(|e| EmailError::Send(e.to_string()))?;
-    tokio::fs::create_dir_all(dir).await.map_err(|e| EmailError::Send(format!("create {dir}: {e}")))?;
+    tokio::fs::create_dir_all(dir)
+        .await
+        .map_err(|e| EmailError::Send(format!("create {dir}: {e}")))?;
     let path = std::path::Path::new(dir).join(&filename);
-    tokio::fs::write(&path, pretty).await.map_err(|e| EmailError::Send(format!("write {}: {e}", path.display())))?;
+    tokio::fs::write(&path, pretty)
+        .await
+        .map_err(|e| EmailError::Send(format!("write {}: {e}", path.display())))?;
     // The subject carries the sign-in code, so `just logs` is enough to sign in locally.
-    tracing::info!("email to {}: {} ({})", msg.to.join(", "), msg.subject, path.display());
+    tracing::info!(
+        "email to {}: {} ({})",
+        msg.to.join(", "),
+        msg.subject,
+        path.display()
+    );
     Ok(filename)
 }
 
-async fn send_resend(api_key: &str, http: &reqwest::Client, msg: &Message) -> Result<String, EmailError> {
+async fn send_resend(
+    api_key: &str,
+    http: &reqwest::Client,
+    msg: &Message,
+) -> Result<String, EmailError> {
     if api_key.is_empty() {
-        return Err(EmailError::Config("EMAIL_RESEND_API_KEY is empty but EMAIL_DRIVER=resend".into()));
+        return Err(EmailError::Config(
+            "EMAIL_RESEND_API_KEY is empty but EMAIL_DRIVER=resend".into(),
+        ));
     }
-    let mut body = json!({ "from": msg.from, "to": msg.to, "subject": msg.subject, "html": msg.html });
+    let mut body =
+        json!({ "from": msg.from, "to": msg.to, "subject": msg.subject, "html": msg.html });
     let obj = body.as_object_mut().expect("json object");
     if let Some(text) = &msg.text {
         obj.insert("text".into(), json!(text));
@@ -58,8 +77,13 @@ async fn send_resend(api_key: &str, http: &reqwest::Client, msg: &Message) -> Re
     if !status.is_success() {
         return Err(EmailError::Send(format!("resend {status}: {text}")));
     }
-    let parsed: serde_json::Value = serde_json::from_str(&text).map_err(|e| EmailError::Send(format!("resend body: {e}")))?;
-    parsed.get("id").and_then(|v| v.as_str()).map(str::to_string).ok_or_else(|| EmailError::Send("resend response missing id".into()))
+    let parsed: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| EmailError::Send(format!("resend body: {e}")))?;
+    parsed
+        .get("id")
+        .and_then(|v| v.as_str())
+        .map(str::to_string)
+        .ok_or_else(|| EmailError::Send("resend response missing id".into()))
 }
 
 /// Lowercase, non-alphanumerics collapsed to `-`, capped at 50 chars.
@@ -85,7 +109,10 @@ fn slugify(subject: &str) -> String {
 mod tests {
     #[test]
     fn slug_collapses_and_caps() {
-        assert_eq!(super::slugify("123456 is your opennotes sign-in code"), "123456-is-your-opennotes-sign-in-code");
+        assert_eq!(
+            super::slugify("123456 is your opennotes sign-in code"),
+            "123456-is-your-opennotes-sign-in-code"
+        );
         assert_eq!(super::slugify("Hi!!! there  friend"), "hi-there-friend");
         assert!(super::slugify(&"x".repeat(80)).len() <= 50);
     }

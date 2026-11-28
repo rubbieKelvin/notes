@@ -1,13 +1,17 @@
-use crate::{crypto, email, AppError, AppState, Res};
+use crate::{AppError, AppState, Res, crypto, email};
 use axum::{
-    extract::{FromRequestParts, State},
-    http::{header, request::Parts, StatusCode},
     Json,
+    extract::{FromRequestParts, State},
+    http::{StatusCode, header, request::Parts},
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::Deserialize;
-use serde_json::{json, Value};
-use std::{collections::HashMap, sync::Mutex, time::{Duration, Instant}};
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 use uuid::Uuid;
 
 const COOKIE: &str = "on_session";
@@ -33,10 +37,15 @@ impl LoginLimiter {
             *entry = (0, Instant::now());
         }
         if entry.0 >= MAX_LINKS {
-            return Some(LOCK_WINDOW.saturating_sub(entry.1.elapsed()).as_secs().max(1));
+            return Some(
+                LOCK_WINDOW
+                    .saturating_sub(entry.1.elapsed())
+                    .as_secs()
+                    .max(1),
+            );
         }
         entry.0 += 1;
-        None
+        return None;
     }
 }
 
@@ -50,11 +59,16 @@ impl FromRequestParts<AppState> for User {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Res<Self> {
         let jar = CookieJar::from_headers(&parts.headers);
-        let token = jar.get(COOKIE).map(|c| c.value().to_string()).ok_or_else(unauthorized)?;
-        let id: Option<Uuid> = sqlx::query_scalar("SELECT user_id FROM sessions WHERE token_hash = $1 AND expires_at > NOW()")
-            .bind(crypto::hash_token(&token))
-            .fetch_optional(&state.db)
-            .await?;
+        let token = jar
+            .get(COOKIE)
+            .map(|c| c.value().to_string())
+            .ok_or_else(unauthorized)?;
+        let id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT user_id FROM sessions WHERE token_hash = $1 AND expires_at > NOW()",
+        )
+        .bind(crypto::hash_token(&token))
+        .fetch_optional(&state.db)
+        .await?;
         id.map(|id| User { id }).ok_or_else(unauthorized)
     }
 }
@@ -77,9 +91,20 @@ fn unauthorized() -> AppError {
 }
 
 /// Resolve `Authorization: Bearer <api token>` carrying `scope`. Returns None when no bearer header is sent.
-pub async fn bearer_user(state: &AppState, headers: &axum::http::HeaderMap, scope: &str) -> Res<Option<Uuid>> {
-    let Some(auth) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) else { return Ok(None) };
-    let token = auth.strip_prefix("Bearer ").ok_or_else(|| AppError::new(StatusCode::UNAUTHORIZED, "expected a Bearer token"))?;
+pub async fn bearer_user(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+    scope: &str,
+) -> Res<Option<Uuid>> {
+    let Some(auth) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+    else {
+        return Ok(None);
+    };
+    let token = auth
+        .strip_prefix("Bearer ")
+        .ok_or_else(|| AppError::new(StatusCode::UNAUTHORIZED, "expected a Bearer token"))?;
     let row: Option<(Uuid, Vec<String>)> = sqlx::query_as(
         "UPDATE api_tokens SET last_used_at = NOW() WHERE token_hash = $1 RETURNING user_id, scopes",
     )
@@ -88,7 +113,10 @@ pub async fn bearer_user(state: &AppState, headers: &axum::http::HeaderMap, scop
     .await?;
     match row {
         Some((id, scopes)) if scopes.iter().any(|s| s == scope) => Ok(Some(id)),
-        Some(_) => Err(AppError::new(StatusCode::FORBIDDEN, format!("token lacks the '{scope}' scope"))),
+        Some(_) => Err(AppError::new(
+            StatusCode::FORBIDDEN,
+            format!("token lacks the '{scope}' scope"),
+        )),
         None => Err(AppError::new(StatusCode::UNAUTHORIZED, "invalid token")),
     }
 }
@@ -125,7 +153,11 @@ pub struct LinkRequest {
 
 /// `next` if it is a plain path on this site, else "/". Blocks `//evil.com` and `/\evil.com` redirects.
 fn safe_next(next: &str) -> &str {
-    let ok = next.starts_with('/') && !next.starts_with("//") && !next.contains('\\') && !next.contains('#') && next.len() < 200
+    let ok = next.starts_with('/')
+        && !next.starts_with("//")
+        && !next.contains('\\')
+        && !next.contains('#')
+        && next.len() < 200
         && next.chars().all(|c| c.is_ascii_graphic());
     if ok { next } else { "/" }
 }
@@ -135,16 +167,32 @@ fn code_hash(email: &str, code: &str) -> Vec<u8> {
 }
 
 /// Emails a single-use sign-in link. Answers the same whether or not the account exists.
-pub async fn request_link(State(state): State<AppState>, Json(r): Json<LinkRequest>) -> Res<StatusCode> {
+pub async fn request_link(
+    State(state): State<AppState>,
+    Json(r): Json<LinkRequest>,
+) -> Res<StatusCode> {
     let email = r.email.trim().to_lowercase();
     if !email::valid_address(&email) {
-        return Err(AppError::new(StatusCode::BAD_REQUEST, "enter a valid email"));
+        return Err(AppError::new(
+            StatusCode::BAD_REQUEST,
+            "enter a valid email",
+        ));
     }
     if let Some(secs) = state.login_limiter.hit(&email) {
-        return Err(AppError::new(StatusCode::TOO_MANY_REQUESTS, format!("too many sign-in emails; try again in {} minutes", secs.div_ceil(60))));
+        return Err(AppError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            format!(
+                "too many sign-in emails; try again in {} minutes",
+                secs.div_ceil(60)
+            ),
+        ));
     }
     if !state.cfg.allow_signup {
-        let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE email = $1)").bind(&email).fetch_one(&state.db).await?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE email = $1)")
+                .bind(&email)
+                .fetch_one(&state.db)
+                .await?;
         if !exists {
             return Ok(StatusCode::NO_CONTENT); // sign-ups closed: silently skip, so the reply doesn't reveal accounts
         }
@@ -159,12 +207,23 @@ pub async fn request_link(State(state): State<AppState>, Json(r): Json<LinkReque
         .execute(&state.db)
         .await?;
     // In the fragment, so the token never reaches server logs or Referer headers.
-    let link = format!("{}{}#signin={token}", state.cfg.public_url, safe_next(r.next.trim()));
+    let link = format!(
+        "{}{}#signin={token}",
+        state.cfg.public_url,
+        safe_next(r.next.trim())
+    );
     let ctx = serde_json::json!({ "code": code, "link": link, "minutes": LINK_MINUTES, "preheader": format!("Your sign-in code is {code}") });
-    state.email.send(email::kinds::SIGN_IN, &email, ctx).await.map_err(|e| {
-        tracing::error!(error = %e, "sign-in mail failed");
-        AppError::new(StatusCode::BAD_GATEWAY, "couldn't send the email; try again in a minute")
-    })?;
+    state
+        .email
+        .send(email::kinds::SIGN_IN, &email, ctx)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "sign-in mail failed");
+            AppError::new(
+                StatusCode::BAD_GATEWAY,
+                "couldn't send the email; try again in a minute",
+            )
+        })?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -174,14 +233,23 @@ pub struct Verify {
 }
 
 /// Trades a magic-link token for a session, creating the account on first sign-in.
-pub async fn verify(State(state): State<AppState>, jar: CookieJar, Json(v): Json<Verify>) -> Res<(CookieJar, Json<Value>)> {
+pub async fn verify(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Json(v): Json<Verify>,
+) -> Res<(CookieJar, Json<Value>)> {
     // Deleted even when expired, so every link is single use.
-    let row: Option<(String, bool)> = sqlx::query_as("DELETE FROM magic_links WHERE token_hash = $1 RETURNING email, expires_at > NOW()")
-        .bind(crypto::hash_token(v.token.trim()))
-        .fetch_optional(&state.db)
-        .await?;
+    let row: Option<(String, bool)> = sqlx::query_as(
+        "DELETE FROM magic_links WHERE token_hash = $1 RETURNING email, expires_at > NOW()",
+    )
+    .bind(crypto::hash_token(v.token.trim()))
+    .fetch_optional(&state.db)
+    .await?;
     let Some((email, true)) = row else {
-        return Err(AppError::new(StatusCode::UNAUTHORIZED, "this sign-in link has expired or was already used; request a new one"));
+        return Err(AppError::new(
+            StatusCode::UNAUTHORIZED,
+            "this sign-in link has expired or was already used; request a new one",
+        ));
     };
     sign_in(&state, jar, email).await
 }
@@ -196,10 +264,19 @@ pub struct CodeVerify {
 
 /// Trades the 6-digit code from a sign-in email for a session. Each email's pending codes allow
 /// MAX_CODE_ATTEMPTS wrong guesses in total, and the per-email send limit caps how many exist.
-pub async fn verify_code(State(state): State<AppState>, jar: CookieJar, Json(v): Json<CodeVerify>) -> Res<(CookieJar, Json<Value>)> {
+pub async fn verify_code(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Json(v): Json<CodeVerify>,
+) -> Res<(CookieJar, Json<Value>)> {
     let email = v.email.trim().to_lowercase();
     let code: String = v.code.chars().filter(char::is_ascii_digit).collect();
-    let wrong = || AppError::new(StatusCode::UNAUTHORIZED, "that code is wrong or has expired; check the latest email or request a new one");
+    let wrong = || {
+        AppError::new(
+            StatusCode::UNAUTHORIZED,
+            "that code is wrong or has expired; check the latest email or request a new one",
+        )
+    };
     if code.len() != 6 {
         return Err(wrong());
     }
@@ -212,7 +289,10 @@ pub async fn verify_code(State(state): State<AppState>, jar: CookieJar, Json(v):
     .fetch_optional(&state.db)
     .await?;
     if hit.is_none() {
-        sqlx::query("UPDATE magic_links SET attempts = attempts + 1 WHERE email = $1").bind(&email).execute(&state.db).await?;
+        sqlx::query("UPDATE magic_links SET attempts = attempts + 1 WHERE email = $1")
+            .bind(&email)
+            .execute(&state.db)
+            .await?;
         return Err(wrong());
     }
     sign_in(&state, jar, email).await
@@ -225,54 +305,107 @@ async fn sign_in(state: &AppState, jar: CookieJar, email: String) -> Res<(Cookie
         .fetch_one(&state.db)
         .await?;
     ensure_username(state, id, &email).await?;
-    Ok((start_session(state, jar, id).await?, Json(json!({ "email": email }))))
+    Ok((
+        start_session(state, jar, id).await?,
+        Json(json!({ "email": email })),
+    ))
 }
 
 /// Lowercase letters, digits and underscores, 2–30 long.
 pub fn valid_username(u: &str) -> bool {
-    (2..=30).contains(&u.len()) && u.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    (2..=30).contains(&u.len())
+        && u.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 /// A first username from the email (zora@… → zora, then zora2, zora3… if taken). No-op once set.
 pub async fn ensure_username(state: &AppState, id: Uuid, email: &str) -> Res<()> {
-    let mut base: String = email.split('@').next().unwrap_or("").to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(24).collect();
+    let mut base: String = email
+        .split('@')
+        .next()
+        .unwrap_or("")
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .take(24)
+        .collect();
     if base.len() < 2 {
         base = format!("user{base}");
     }
     for n in 1..=50u32 {
-        let candidate = if n == 1 { base.clone() } else { format!("{base}{n}") };
-        let r = sqlx::query("UPDATE users SET username = $2 WHERE id = $1 AND username IS NULL").bind(id).bind(&candidate).execute(&state.db).await;
+        let candidate = if n == 1 {
+            base.clone()
+        } else {
+            format!("{base}{n}")
+        };
+        let r = sqlx::query("UPDATE users SET username = $2 WHERE id = $1 AND username IS NULL")
+            .bind(id)
+            .bind(&candidate)
+            .execute(&state.db)
+            .await;
         match r {
             Ok(_) => return Ok(()), // set now, or already had one
             Err(sqlx::Error::Database(e)) if e.is_unique_violation() => continue,
             Err(e) => return Err(e.into()),
         }
     }
-    let fallback = format!("{base}_{}", &crypto::new_token("")[..6].to_lowercase().replace(['-'], "_"));
-    sqlx::query("UPDATE users SET username = $2 WHERE id = $1 AND username IS NULL").bind(id).bind(fallback).execute(&state.db).await?;
+    let fallback = format!(
+        "{base}_{}",
+        &crypto::new_token("")[..6]
+            .to_lowercase()
+            .replace(['-'], "_")
+    );
+    sqlx::query("UPDATE users SET username = $2 WHERE id = $1 AND username IS NULL")
+        .bind(id)
+        .bind(fallback)
+        .execute(&state.db)
+        .await?;
     Ok(())
 }
 
 pub async fn logout(State(state): State<AppState>, jar: CookieJar) -> Res<CookieJar> {
     if let Some(c) = jar.get(COOKIE) {
-        sqlx::query("DELETE FROM sessions WHERE token_hash = $1").bind(crypto::hash_token(c.value())).execute(&state.db).await?;
+        sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
+            .bind(crypto::hash_token(c.value()))
+            .execute(&state.db)
+            .await?;
     }
     Ok(jar.remove(Cookie::build(COOKIE).path("/")))
 }
 
-type MeRow = (String, String, Option<String>, chrono::DateTime<chrono::Utc>, Option<String>, Option<String>, Option<String>, Option<String>);
+type MeRow = (
+    String,
+    String,
+    Option<String>,
+    chrono::DateTime<chrono::Utc>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
 
 pub async fn me(State(state): State<AppState>, user: User) -> Res<Json<Value>> {
-    let email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1").bind(user.id).fetch_one(&state.db).await?;
+    let email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+        .bind(user.id)
+        .fetch_one(&state.db)
+        .await?;
     ensure_username(&state, user.id, &email).await?; // accounts from before usernames existed
     let (email, name, username, created_at, provider, base_url, model, hint): MeRow =
         sqlx::query_as("SELECT email, display_name, username, created_at, ai_provider, ai_base_url, ai_model, ai_key_hint FROM users WHERE id = $1")
             .bind(user.id)
             .fetch_one(&state.db)
             .await?;
-    let sessions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions WHERE user_id = $1 AND expires_at > NOW()").bind(user.id).fetch_one(&state.db).await?;
-    let ai = provider.map(|p| json!({ "provider": p, "base_url": base_url, "model": model, "key_hint": hint }));
-    Ok(Json(json!({ "email": email, "name": name, "username": username, "created_at": created_at, "sessions": sessions, "ai": ai })))
+    let sessions: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sessions WHERE user_id = $1 AND expires_at > NOW()",
+    )
+    .bind(user.id)
+    .fetch_one(&state.db)
+    .await?;
+    let ai = provider
+        .map(|p| json!({ "provider": p, "base_url": base_url, "model": model, "key_hint": hint }));
+    Ok(Json(
+        json!({ "email": email, "name": name, "username": username, "created_at": created_at, "sessions": sessions, "ai": ai }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -281,15 +414,27 @@ pub struct Profile {
     username: Option<String>,
 }
 
-pub async fn update_profile(State(state): State<AppState>, user: User, Json(p): Json<Profile>) -> Res<Json<Value>> {
+pub async fn update_profile(
+    State(state): State<AppState>,
+    user: User,
+    Json(p): Json<Profile>,
+) -> Res<Json<Value>> {
     let name = p.name.trim();
     if name.chars().count() > 80 || name.chars().any(char::is_control) {
-        return Err(AppError::new(StatusCode::BAD_REQUEST, "names are up to 80 characters, on one line"));
+        return Err(AppError::new(
+            StatusCode::BAD_REQUEST,
+            "names are up to 80 characters, on one line",
+        ));
     }
-    let username = p.username.map(|u| u.trim().trim_start_matches('@').to_lowercase());
+    let username = p
+        .username
+        .map(|u| u.trim().trim_start_matches('@').to_lowercase());
     if let Some(u) = &username {
         if !valid_username(u) {
-            return Err(AppError::new(StatusCode::BAD_REQUEST, "usernames are 2–30 lowercase letters, digits or underscores"));
+            return Err(AppError::new(
+                StatusCode::BAD_REQUEST,
+                "usernames are 2–30 lowercase letters, digits or underscores",
+            ));
         }
     }
     let r = sqlx::query("UPDATE users SET display_name = $2, username = COALESCE($3, username) WHERE id = $1 RETURNING username")
@@ -299,16 +444,32 @@ pub async fn update_profile(State(state): State<AppState>, user: User, Json(p): 
         .fetch_one(&state.db)
         .await;
     match r {
-        Ok(row) => Ok(Json(json!({ "name": name, "username": sqlx::Row::get::<Option<String>, _>(&row, 0) }))),
-        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Err(AppError::new(StatusCode::CONFLICT, "that username is taken")),
+        Ok(row) => Ok(Json(
+            json!({ "name": name, "username": sqlx::Row::get::<Option<String>, _>(&row, 0) }),
+        )),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Err(AppError::new(
+            StatusCode::CONFLICT,
+            "that username is taken",
+        )),
         Err(e) => Err(e.into()),
     }
 }
 
 /// Ends every session of this user except the one making the request.
-pub async fn logout_others(State(state): State<AppState>, user: User, jar: CookieJar) -> Res<Json<Value>> {
-    let current = jar.get(COOKIE).map(|c| crypto::hash_token(c.value())).unwrap_or_default();
-    let r = sqlx::query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2").bind(user.id).bind(current).execute(&state.db).await?;
+pub async fn logout_others(
+    State(state): State<AppState>,
+    user: User,
+    jar: CookieJar,
+) -> Res<Json<Value>> {
+    let current = jar
+        .get(COOKIE)
+        .map(|c| crypto::hash_token(c.value()))
+        .unwrap_or_default();
+    let r = sqlx::query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2")
+        .bind(user.id)
+        .bind(current)
+        .execute(&state.db)
+        .await?;
     Ok(Json(json!({ "ended": r.rows_affected() })))
 }
 
@@ -318,11 +479,26 @@ pub struct DeleteAccount {
 }
 
 /// Deletes the account and, by cascade, its pages, images, tokens and sessions.
-pub async fn delete_account(State(state): State<AppState>, user: User, jar: CookieJar, Json(b): Json<DeleteAccount>) -> Res<CookieJar> {
-    let files: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM files WHERE user_id = $1").bind(user.id).fetch_all(&state.db).await?;
-    let r = sqlx::query("DELETE FROM users WHERE id = $1 AND lower(email) = lower($2)").bind(user.id).bind(b.confirm_email.trim()).execute(&state.db).await?;
+pub async fn delete_account(
+    State(state): State<AppState>,
+    user: User,
+    jar: CookieJar,
+    Json(b): Json<DeleteAccount>,
+) -> Res<CookieJar> {
+    let files: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM files WHERE user_id = $1")
+        .bind(user.id)
+        .fetch_all(&state.db)
+        .await?;
+    let r = sqlx::query("DELETE FROM users WHERE id = $1 AND lower(email) = lower($2)")
+        .bind(user.id)
+        .bind(b.confirm_email.trim())
+        .execute(&state.db)
+        .await?;
     if r.rows_affected() == 0 {
-        return Err(AppError::new(StatusCode::BAD_REQUEST, "type your email address exactly to confirm"));
+        return Err(AppError::new(
+            StatusCode::BAD_REQUEST,
+            "type your email address exactly to confirm",
+        ));
     }
     crate::files::remove(&state, &files).await;
     Ok(jar.remove(Cookie::build(COOKIE).path("/")))
@@ -333,7 +509,14 @@ mod tests {
     #[test]
     fn next_paths_stay_on_site() {
         assert_eq!(super::safe_next("/d/123"), "/d/123");
-        for bad in ["//evil.com", "/\\evil.com", "https://evil.com", "", "/x#signin=1", "/a b"] {
+        for bad in [
+            "//evil.com",
+            "/\\evil.com",
+            "https://evil.com",
+            "",
+            "/x#signin=1",
+            "/a b",
+        ] {
             assert_eq!(super::safe_next(bad), "/", "{bad}");
         }
     }

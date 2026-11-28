@@ -1,9 +1,9 @@
 //! Serializes a y-prosemirror document (TipTap schema) into compact, agent-readable text for MCP.
 use serde_json::Value;
 use yrs::{
+    Any, Array, Doc, Map, MapRef, Out, ReadTxn, Text, Transact, Xml,
     types::text::YChange,
     types::xml::{XmlFragment, XmlFragmentRef, XmlOut},
-    Any, Array, Doc, Map, MapRef, Out, ReadTxn, Text, Transact, Xml,
 };
 
 /// The note's tabs in order, as (id, title). A note that never had tabs is empty.
@@ -26,7 +26,12 @@ pub fn tab_list(doc: &Doc) -> Vec<(String, String)> {
     };
     let mut seen = Vec::new();
     list.into_iter()
-        .filter(|(id, _)| !id.is_empty() && !seen.contains(id) && { seen.push(id.clone()); true }) // two clients may add the same tab
+        .filter(|(id, _)| {
+            !id.is_empty() && !seen.contains(id) && {
+                seen.push(id.clone());
+                true
+            }
+        }) // two clients may add the same tab
         .collect()
 }
 
@@ -38,7 +43,16 @@ fn tabs(doc: &Doc) -> Vec<(String, XmlFragmentRef)> {
         return vec![(String::new(), doc.get_or_insert_xml_fragment("default"))];
     }
     list.into_iter()
-        .map(|(id, title)| (title, doc.get_or_insert_xml_fragment(if id == "default" { "default".to_string() } else { format!("tab:{id}") })))
+        .map(|(id, title)| {
+            (
+                title,
+                doc.get_or_insert_xml_fragment(if id == "default" {
+                    "default".to_string()
+                } else {
+                    format!("tab:{id}")
+                }),
+            )
+        })
         .collect()
 }
 
@@ -61,7 +75,14 @@ pub fn serialize(doc: &Doc) -> (String, String) {
     let mut out = String::new();
     for (name, frag) in &tabs {
         if tabs.len() > 1 {
-            out.push_str(&format!("[Tab: {}]\n\n", if name.trim().is_empty() { "Untitled" } else { name.trim() }));
+            out.push_str(&format!(
+                "[Tab: {}]\n\n",
+                if name.trim().is_empty() {
+                    "Untitled"
+                } else {
+                    name.trim()
+                }
+            ));
         }
         for child in frag.children(&txn) {
             node(&txn, &canvases, child, &mut out);
@@ -91,7 +112,9 @@ fn str_attr(v: &Value) -> String {
 
 /// Text, LaTeX and sticky-note text from one canvas (`canvases[id]`, a map of shape maps), in z-order.
 fn canvas_text<T: ReadTxn>(txn: &T, canvases: &MapRef, id: &str) -> Vec<String> {
-    let Some(Out::YMap(shapes)) = canvases.get(txn, id) else { return Vec::new() };
+    let Some(Out::YMap(shapes)) = canvases.get(txn, id) else {
+        return Vec::new();
+    };
     let mut found: Vec<(f64, String)> = shapes
         .iter(txn)
         .filter_map(|(_, v)| match v {
@@ -128,7 +151,8 @@ pub fn file_ids(doc: &Doc) -> Vec<uuid::Uuid> {
     let txn = doc.transact();
     let mut ids = Vec::new();
     for (_, frag) in &tabs {
-        frag.children(&txn).for_each(|c| collect_files(&txn, &canvases, c, &mut ids));
+        frag.children(&txn)
+            .for_each(|c| collect_files(&txn, &canvases, c, &mut ids));
     }
     ids.sort();
     ids.dedup();
@@ -142,7 +166,8 @@ pub fn stats(doc: &Doc) -> (i32, i32, i32) {
     let txn = doc.transact();
     let mut st = (0, 0, 0);
     for (_, frag) in &tabs {
-        frag.children(&txn).for_each(|c| count(&txn, c, false, &mut st));
+        frag.children(&txn)
+            .for_each(|c| count(&txn, c, false, &mut st));
     }
     st
 }
@@ -150,7 +175,14 @@ pub fn stats(doc: &Doc) -> (i32, i32, i32) {
 fn count<T: ReadTxn>(txn: &T, n: XmlOut, ai: bool, st: &mut (i32, i32, i32)) {
     match n {
         XmlOut::Text(t) => {
-            let len = t.diff(txn, YChange::identity).iter().map(|d| match &d.insert { Out::Any(Any::String(s)) => s.chars().count() as i32, _ => 0 }).sum::<i32>();
+            let len = t
+                .diff(txn, YChange::identity)
+                .iter()
+                .map(|d| match &d.insert {
+                    Out::Any(Any::String(s)) => s.chars().count() as i32,
+                    _ => 0,
+                })
+                .sum::<i32>();
             if ai { st.1 += len } else { st.0 += len }
         }
         XmlOut::Fragment(f) => f.children(txn).for_each(|c| count(txn, c, ai, st)),
@@ -159,7 +191,9 @@ fn count<T: ReadTxn>(txn: &T, n: XmlOut, ai: bool, st: &mut (i32, i32, i32)) {
             if tag.as_ref() == "canvasBlock" {
                 st.2 += 1;
             }
-            let ai = ai || (tag.as_ref() == "aiSource" && to_json(e.get_attribute(txn, "provenance")) != "human_edited");
+            let ai = ai
+                || (tag.as_ref() == "aiSource"
+                    && to_json(e.get_attribute(txn, "provenance")) != "human_edited");
             e.children(txn).for_each(|c| count(txn, c, ai, st));
         }
     }
@@ -174,13 +208,19 @@ fn collect_files<T: ReadTxn>(txn: &T, canvases: &MapRef, n: XmlOut, ids: &mut Ve
             if let Some(Out::YMap(shapes)) = canvases.get(txn, &attr("canvasId")) {
                 for (_, shape) in shapes.iter(txn) {
                     let Out::YMap(shape) = shape else { continue };
-                    let Some(Out::Any(Any::String(src))) = shape.get(txn, "src") else { continue };
-                    let id = src.strip_prefix("/v1/files/").or_else(|| src.strip_prefix("/v1/assets/"));
+                    let Some(Out::Any(Any::String(src))) = shape.get(txn, "src") else {
+                        continue;
+                    };
+                    let id = src
+                        .strip_prefix("/v1/files/")
+                        .or_else(|| src.strip_prefix("/v1/assets/"));
                     ids.extend(id.and_then(|i| uuid::Uuid::parse_str(i).ok()));
                 }
             }
         }
-        _ => e.children(txn).for_each(|c| collect_files(txn, canvases, c, ids)),
+        _ => e
+            .children(txn)
+            .for_each(|c| collect_files(txn, canvases, c, ids)),
     }
 }
 
@@ -191,11 +231,18 @@ fn node<T: ReadTxn>(txn: &T, canvases: &MapRef, n: XmlOut, out: &mut String) {
                 if let Out::Any(Any::String(s)) = &d.insert {
                     out.push_str(s);
                 }
-                let note = d.attributes.as_ref().and_then(|a| a.get("aiMargin")).map(|m| {
-                    let mut buf = String::new();
-                    m.to_json(&mut buf);
-                    serde_json::from_str::<Value>(&buf).ok().map(|v| str_attr(&v["note"])).unwrap_or_default()
-                });
+                let note = d
+                    .attributes
+                    .as_ref()
+                    .and_then(|a| a.get("aiMargin"))
+                    .map(|m| {
+                        let mut buf = String::new();
+                        m.to_json(&mut buf);
+                        serde_json::from_str::<Value>(&buf)
+                            .ok()
+                            .map(|v| str_attr(&v["note"]))
+                            .unwrap_or_default()
+                    });
                 if let Some(note) = note.filter(|n| !n.is_empty()) {
                     out.push_str(&format!(" [AI margin note: {note}]"));
                 }
@@ -204,7 +251,8 @@ fn node<T: ReadTxn>(txn: &T, canvases: &MapRef, n: XmlOut, out: &mut String) {
         XmlOut::Fragment(f) => f.children(txn).for_each(|c| node(txn, canvases, c, out)),
         XmlOut::Element(e) => {
             let attr = |k: &str| to_json(e.get_attribute(txn, k));
-            let children = |out: &mut String| e.children(txn).for_each(|c| node(txn, canvases, c, out));
+            let children =
+                |out: &mut String| e.children(txn).for_each(|c| node(txn, canvases, c, out));
             match e.tag().as_ref() {
                 "inlineMath" => out.push_str(&format!("${}$", str_attr(&attr("latex")))),
                 "blockMath" => out.push_str(&format!("$${}$$\n\n", str_attr(&attr("latex")))),
@@ -214,11 +262,26 @@ fn node<T: ReadTxn>(txn: &T, canvases: &MapRef, n: XmlOut, out: &mut String) {
                 "canvasBlock" => {
                     let texts = canvas_text(txn, canvases, &str_attr(&attr("canvasId")));
                     let title = str_attr(&attr("title"));
-                    let label = if title.trim().is_empty() { "Canvas".to_string() } else { format!("Canvas \"{}\"", title.trim()) };
-                    out.push_str(&format!("[{label}: {}]\n\n", if texts.is_empty() { "drawing".into() } else { texts.join(" · ") }));
+                    let label = if title.trim().is_empty() {
+                        "Canvas".to_string()
+                    } else {
+                        format!("Canvas \"{}\"", title.trim())
+                    };
+                    out.push_str(&format!(
+                        "[{label}: {}]\n\n",
+                        if texts.is_empty() {
+                            "drawing".into()
+                        } else {
+                            texts.join(" · ")
+                        }
+                    ));
                 }
                 "fileBlock" if !str_attr(&attr("fileId")).is_empty() => {
-                    out.push_str(&format!("[File \"{}\" ({})]\n\n", str_attr(&attr("name")), str_attr(&attr("mime"))));
+                    out.push_str(&format!(
+                        "[File \"{}\" ({})]\n\n",
+                        str_attr(&attr("name")),
+                        str_attr(&attr("mime"))
+                    ));
                 }
                 "heading" => {
                     let level = attr("level").as_u64().unwrap_or(1).clamp(1, 6) as usize;
@@ -259,8 +322,16 @@ fn node<T: ReadTxn>(txn: &T, canvases: &MapRef, n: XmlOut, out: &mut String) {
                 "aiSource" => {
                     let mut inner = String::new();
                     children(&mut inner);
-                    let who = if attr("provenance") == "human_edited" { "Rewritten from" } else { "AI-Source ·" };
-                    out.push_str(&format!("[{who} {}] {}\n\n", str_attr(&attr("agent")), inner.trim()));
+                    let who = if attr("provenance") == "human_edited" {
+                        "Rewritten from"
+                    } else {
+                        "AI-Source ·"
+                    };
+                    out.push_str(&format!(
+                        "[{who} {}] {}\n\n",
+                        str_attr(&attr("agent")),
+                        inner.trim()
+                    ));
                 }
                 "callout" => {
                     let mut inner = String::new();
@@ -275,10 +346,20 @@ fn node<T: ReadTxn>(txn: &T, canvases: &MapRef, n: XmlOut, out: &mut String) {
                 "clip" => {
                     let mut inner = String::new();
                     children(&mut inner);
-                    out.push_str(&format!("[Clip ▶ {} {}–{}] \"{}\"\n\n", str_attr(&attr("url")), str_attr(&attr("start")), str_attr(&attr("end")), inner.trim()));
+                    out.push_str(&format!(
+                        "[Clip ▶ {} {}–{}] \"{}\"\n\n",
+                        str_attr(&attr("url")),
+                        str_attr(&attr("start")),
+                        str_attr(&attr("end")),
+                        inner.trim()
+                    ));
                 }
                 "runbook" => {
-                    out.push_str(&format!("```{} (status: {})\n", str_attr(&attr("lang")), str_attr(&attr("status"))));
+                    out.push_str(&format!(
+                        "```{} (status: {})\n",
+                        str_attr(&attr("lang")),
+                        str_attr(&attr("status"))
+                    ));
                     children(out);
                     out.push_str("\n```\n\n");
                 }
@@ -296,7 +377,7 @@ fn node<T: ReadTxn>(txn: &T, canvases: &MapRef, n: XmlOut, out: &mut String) {
 mod tests {
     use super::*;
     use std::collections::HashMap;
-    use yrs::{types::Attrs, MapPrelim, XmlElementPrelim, XmlTextPrelim};
+    use yrs::{MapPrelim, XmlElementPrelim, XmlTextPrelim, types::Attrs};
 
     #[test]
     fn serializes_prose_marks_math_and_canvas() {
@@ -314,9 +395,25 @@ mod tests {
 
             let p = frag.push_back(&mut txn, XmlElementPrelim::empty("paragraph"));
             let t = p.push_back(&mut txn, XmlTextPrelim::new("same size in "));
-            let note = Any::Map(HashMap::from([("note".to_string(), Any::from("V = s³ for a cube")), ("id".to_string(), Any::from("w1"))]).into());
-            t.insert_with_attributes(&mut txn, 13, "height", Attrs::from([("aiMargin".into(), note)]));
-            t.insert_with_attributes(&mut txn, 19, ".", Attrs::from([("aiMargin".into(), Any::Null)]));
+            let note = Any::Map(
+                HashMap::from([
+                    ("note".to_string(), Any::from("V = s³ for a cube")),
+                    ("id".to_string(), Any::from("w1")),
+                ])
+                .into(),
+            );
+            t.insert_with_attributes(
+                &mut txn,
+                13,
+                "height",
+                Attrs::from([("aiMargin".into(), note)]),
+            );
+            t.insert_with_attributes(
+                &mut txn,
+                19,
+                ".",
+                Attrs::from([("aiMargin".into(), Any::Null)]),
+            );
 
             let m = frag.push_back(&mut txn, XmlElementPrelim::empty("blockMath"));
             m.insert_attribute(&mut txn, "latex", "E=mc^2");
@@ -325,14 +422,22 @@ mod tests {
             c.insert_attribute(&mut txn, "canvasId", "c1");
             c.insert_attribute(&mut txn, "title", "Cube");
             let shapes = canvases.insert(&mut txn, "c1", MapPrelim::default());
-            for (id, index, key, value) in [("b", 2.0, "latex", "A=6s^2"), ("a", 1.0, "text", "V=s³"), ("s", 0.5, "points", "")] {
+            for (id, index, key, value) in [
+                ("b", 2.0, "latex", "A=6s^2"),
+                ("a", 1.0, "text", "V=s³"),
+                ("s", 0.5, "points", ""),
+            ] {
                 let shape = shapes.insert(&mut txn, id, MapPrelim::default());
                 shape.insert(&mut txn, "index", index);
                 shape.insert(&mut txn, key, value);
             }
 
             let shape = shapes.insert(&mut txn, "img", MapPrelim::default());
-            shape.insert(&mut txn, "src", "/v1/assets/00000000-0000-0000-0000-000000000001");
+            shape.insert(
+                &mut txn,
+                "src",
+                "/v1/assets/00000000-0000-0000-0000-000000000001",
+            );
             let f = frag.push_back(&mut txn, XmlElementPrelim::empty("fileBlock"));
             f.insert_attribute(&mut txn, "fileId", "00000000-0000-0000-0000-000000000002");
             f.insert_attribute(&mut txn, "name", "data.csv");
@@ -340,7 +445,11 @@ mod tests {
             // a canvas no longer in the note doesn't count
             let gone = canvases.insert(&mut txn, "c2", MapPrelim::default());
             let shape = gone.insert(&mut txn, "img", MapPrelim::default());
-            shape.insert(&mut txn, "src", "/v1/files/00000000-0000-0000-0000-000000000003");
+            shape.insert(
+                &mut txn,
+                "src",
+                "/v1/files/00000000-0000-0000-0000-000000000003",
+            );
 
             let k = frag.push_back(&mut txn, XmlElementPrelim::empty("callout"));
             k.insert_attribute(&mut txn, "kind", "contradicts");
@@ -350,10 +459,19 @@ mod tests {
         let (title, text) = serialize(&doc);
         assert_eq!(title, "Box Geometry");
         let ids: Vec<String> = file_ids(&doc).iter().map(|i| i.to_string()).collect();
-        assert_eq!(ids, ["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"]);
+        assert_eq!(
+            ids,
+            [
+                "00000000-0000-0000-0000-000000000001",
+                "00000000-0000-0000-0000-000000000002"
+            ]
+        );
         // canvas text and margin notes aren't prose: "Boxes" + "same size in height." + "Boxes vary."
         assert_eq!(stats(&doc), (36, 0, 1));
-        assert_eq!(text, "## Boxes\n\nsame size in height [AI margin note: V = s³ for a cube].\n\n$$E=mc^2$$\n\n[Canvas \"Cube\": V=s³ · $A=6s^2$]\n\n[File \"data.csv\" (application/octet-stream)]\n\n[Contradicts] Boxes vary.");
+        assert_eq!(
+            text,
+            "## Boxes\n\nsame size in height [AI margin note: V = s³ for a cube].\n\n$$E=mc^2$$\n\n[Canvas \"Cube\": V=s³ · $A=6s^2$]\n\n[File \"data.csv\" (application/octet-stream)]\n\n[Contradicts] Boxes vary."
+        );
     }
 
     #[test]
@@ -396,7 +514,10 @@ mod tests {
             let f = second.push_back(&mut txn, XmlElementPrelim::empty("fileBlock"));
             f.insert_attribute(&mut txn, "fileId", "00000000-0000-0000-0000-000000000009");
         }
-        assert_eq!(serialize(&doc).1, "[Tab: Overview]\n\nSee [[Q3 plan]]\n\n[Tab: Budget]\n\n$40k\n\n[File \"\" ()]");
+        assert_eq!(
+            serialize(&doc).1,
+            "[Tab: Overview]\n\nSee [[Q3 plan]]\n\n[Tab: Budget]\n\n$40k\n\n[File \"\" ()]"
+        );
         assert_eq!(file_ids(&doc).len(), 1);
     }
 }

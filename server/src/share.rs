@@ -1,20 +1,24 @@
 //! Sharing a note with people by email, and publishing notes at /public/@username/<id>.
-use crate::{auth::User, docs, email, sync, AppError, AppState, Res};
+use crate::{AppError, AppState, Res, auth::User, docs, email, sync};
 use axum::{
+    Json,
     extract::{Path, State},
     http::StatusCode,
-    Json,
 };
-use base64::{engine::general_purpose::STANDARD, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 const MAX_SHARES: i64 = 100;
 
 async fn owned(s: &AppState, user: &User, id: Uuid) -> Res<()> {
-    if docs::owns(s, user.id, id).await? { Ok(()) } else { Err(AppError::new(StatusCode::NOT_FOUND, "no such document")) }
+    if docs::owns(s, user.id, id).await? {
+        Ok(())
+    } else {
+        Err(AppError::new(StatusCode::NOT_FOUND, "no such document"))
+    }
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -38,8 +42,13 @@ async fn shares(s: &AppState, id: Uuid) -> Res<Vec<Share>> {
 /// Who a note is shared with, and whether it is public (owner only).
 pub async fn list(State(s): State<AppState>, user: User, Path(id): Path<Uuid>) -> Res<Json<Value>> {
     owned(&s, &user, id).await?;
-    let is_public: bool = sqlx::query_scalar("SELECT is_public FROM documents WHERE id = $1").bind(id).fetch_one(&s.db).await?;
-    Ok(Json(json!({ "shares": shares(&s, id).await?, "is_public": is_public })))
+    let is_public: bool = sqlx::query_scalar("SELECT is_public FROM documents WHERE id = $1")
+        .bind(id)
+        .fetch_one(&s.db)
+        .await?;
+    Ok(Json(
+        json!({ "shares": shares(&s, id).await?, "is_public": is_public }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -49,14 +58,25 @@ pub struct Invite {
 }
 
 /// Shares a note with an email address (or changes their role). New invitees get an email with a link.
-pub async fn invite(State(s): State<AppState>, user: User, Path(id): Path<Uuid>, Json(b): Json<Invite>) -> Res<Json<Value>> {
+pub async fn invite(
+    State(s): State<AppState>,
+    user: User,
+    Path(id): Path<Uuid>,
+    Json(b): Json<Invite>,
+) -> Res<Json<Value>> {
     owned(&s, &user, id).await?;
     let email = b.email.trim().to_lowercase();
     if !email::valid_address(&email) {
-        return Err(AppError::new(StatusCode::BAD_REQUEST, "enter a valid email"));
+        return Err(AppError::new(
+            StatusCode::BAD_REQUEST,
+            "enter a valid email",
+        ));
     }
     if b.role != "view" && b.role != "edit" {
-        return Err(AppError::new(StatusCode::BAD_REQUEST, "role must be view or edit"));
+        return Err(AppError::new(
+            StatusCode::BAD_REQUEST,
+            "role must be view or edit",
+        ));
     }
     let (owner_email, owner_name, title): (String, String, String) = sqlx::query_as(
         "SELECT u.email, COALESCE(NULLIF(u.display_name, ''), split_part(u.email, '@', 1)), d.title FROM documents d JOIN users u ON u.id = d.user_id WHERE d.id = $1",
@@ -66,9 +86,15 @@ pub async fn invite(State(s): State<AppState>, user: User, Path(id): Path<Uuid>,
     .await?;
     let title = sync::live_title(&s, id).await.unwrap_or(title);
     if email == owner_email {
-        return Err(AppError::new(StatusCode::BAD_REQUEST, "that's you; you already own this note"));
+        return Err(AppError::new(
+            StatusCode::BAD_REQUEST,
+            "that's you; you already own this note",
+        ));
     }
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM doc_shares WHERE doc_id = $1").bind(id).fetch_one(&s.db).await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM doc_shares WHERE doc_id = $1")
+        .bind(id)
+        .fetch_one(&s.db)
+        .await?;
     let inserted: bool = sqlx::query_scalar(
         "INSERT INTO doc_shares (doc_id, email, role) SELECT $1, $2, $3 WHERE $4 < $5 OR EXISTS (SELECT 1 FROM doc_shares WHERE doc_id = $1 AND email = $2)
          ON CONFLICT (doc_id, email) DO UPDATE SET role = EXCLUDED.role RETURNING (xmax = 0)",
@@ -97,9 +123,17 @@ pub async fn invite(State(s): State<AppState>, user: User, Path(id): Path<Uuid>,
     Ok(Json(json!({ "shares": shares(&s, id).await? })))
 }
 
-pub async fn revoke(State(s): State<AppState>, user: User, Path((id, email)): Path<(Uuid, String)>) -> Res<Json<Value>> {
+pub async fn revoke(
+    State(s): State<AppState>,
+    user: User,
+    Path((id, email)): Path<(Uuid, String)>,
+) -> Res<Json<Value>> {
     owned(&s, &user, id).await?;
-    sqlx::query("DELETE FROM doc_shares WHERE doc_id = $1 AND email = $2").bind(id).bind(email.trim().to_lowercase()).execute(&s.db).await?;
+    sqlx::query("DELETE FROM doc_shares WHERE doc_id = $1 AND email = $2")
+        .bind(id)
+        .bind(email.trim().to_lowercase())
+        .execute(&s.db)
+        .await?;
     Ok(Json(json!({ "shares": shares(&s, id).await? })))
 }
 
@@ -108,9 +142,18 @@ pub struct Publish {
     public: bool,
 }
 
-pub async fn set_public(State(s): State<AppState>, user: User, Path(id): Path<Uuid>, Json(b): Json<Publish>) -> Res<Json<Value>> {
+pub async fn set_public(
+    State(s): State<AppState>,
+    user: User,
+    Path(id): Path<Uuid>,
+    Json(b): Json<Publish>,
+) -> Res<Json<Value>> {
     owned(&s, &user, id).await?;
-    sqlx::query("UPDATE documents SET is_public = $2 WHERE id = $1").bind(id).bind(b.public).execute(&s.db).await?;
+    sqlx::query("UPDATE documents SET is_public = $2 WHERE id = $1")
+        .bind(id)
+        .bind(b.public)
+        .execute(&s.db)
+        .await?;
     Ok(Json(json!({ "is_public": b.public })))
 }
 
@@ -124,7 +167,11 @@ struct PublicNote {
 
 fn handle(h: &str) -> Res<String> {
     let u = h.strip_prefix('@').unwrap_or(h).to_lowercase();
-    if crate::auth::valid_username(&u) { Ok(u) } else { Err(not_found()) }
+    if crate::auth::valid_username(&u) {
+        Ok(u)
+    } else {
+        Err(not_found())
+    }
 }
 fn not_found() -> AppError {
     AppError::new(StatusCode::NOT_FOUND, "nothing public here")
@@ -148,11 +195,16 @@ pub async fn profile(State(s): State<AppState>, Path(h): Path<String>) -> Res<Js
     if notes.is_empty() {
         return Err(not_found());
     }
-    Ok(Json(json!({ "name": name, "username": username, "notes": notes })))
+    Ok(Json(
+        json!({ "name": name, "username": username, "notes": notes }),
+    ))
 }
 
 /// One public note, as a Yjs update the page renders read-only. Same 404 for private and missing notes.
-pub async fn note(State(s): State<AppState>, Path((h, id)): Path<(String, Uuid)>) -> Res<Json<Value>> {
+pub async fn note(
+    State(s): State<AppState>,
+    Path((h, id)): Path<(String, Uuid)>,
+) -> Res<Json<Value>> {
     let (owner_id, name, username) = owner(&s, &handle(&h)?).await?;
     let meta: Option<PublicNote> = sqlx::query_as("SELECT id, title, description, updated_at FROM documents WHERE id = $1 AND user_id = $2 AND is_public")
         .bind(id)
@@ -161,5 +213,7 @@ pub async fn note(State(s): State<AppState>, Path((h, id)): Path<(String, Uuid)>
         .await?;
     let meta = meta.ok_or_else(not_found)?;
     let state = sync::snapshot(&s, id).await?;
-    Ok(Json(json!({ "note": meta, "owner": { "name": name, "username": username }, "state": STANDARD.encode(state) })))
+    Ok(Json(
+        json!({ "note": meta, "owner": { "name": name, "username": username }, "state": STANDARD.encode(state) }),
+    ))
 }

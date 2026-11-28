@@ -129,7 +129,14 @@ async fn leave(s: &AppState, id: Uuid, room: Arc<Room>) {
 
 /// Saves every room with unsaved edits; run on shutdown so a deploy doesn't drop the last debounce window.
 pub async fn flush_all(s: &AppState) {
-    let rooms: Vec<_> = s.rooms.map.lock().await.iter().map(|(id, r)| (*id, r.clone())).collect();
+    let rooms: Vec<_> = s
+        .rooms
+        .map
+        .lock()
+        .await
+        .iter()
+        .map(|(id, r)| (*id, r.clone()))
+        .collect();
     for (id, room) in rooms {
         if room.dirty.swap(false, Ordering::SeqCst) {
             if let Err(e) = persist(s, id, &room).await {

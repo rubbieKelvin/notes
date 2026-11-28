@@ -1,12 +1,12 @@
-use crate::{auth::User, crypto, sync, text, AppError, AppState, Res};
+use crate::{AppError, AppState, Res, auth::User, crypto, sync, text};
 use axum::{
+    Json,
     extract::{Path, State},
     http::StatusCode,
-    Json,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use uuid::Uuid;
 use yrs::{Map, ReadTxn, Transact};
 
@@ -52,9 +52,18 @@ pub async fn tabs(State(s): State<AppState>, user: User, Path(id): Path<Uuid>) -
         return Err(AppError::new(StatusCode::NOT_FOUND, "no such document"));
     }
     let doc = yrs::Doc::new();
-    let update = <yrs::Update as yrs::updates::decoder::Decode>::decode_v1(&sync::snapshot(&s, id).await?).map_err(|_| AppError::new(StatusCode::INTERNAL_SERVER_ERROR, "corrupt document"))?;
-    doc.transact_mut().apply_update(update).map_err(|_| AppError::new(StatusCode::INTERNAL_SERVER_ERROR, "corrupt document"))?;
-    Ok(Json(json!(text::tab_list(&doc).into_iter().map(|(id, title)| json!({ "id": id, "title": title })).collect::<Vec<_>>())))
+    let update =
+        <yrs::Update as yrs::updates::decoder::Decode>::decode_v1(&sync::snapshot(&s, id).await?)
+            .map_err(|_| AppError::new(StatusCode::INTERNAL_SERVER_ERROR, "corrupt document"))?;
+    doc.transact_mut()
+        .apply_update(update)
+        .map_err(|_| AppError::new(StatusCode::INTERNAL_SERVER_ERROR, "corrupt document"))?;
+    Ok(Json(json!(
+        text::tab_list(&doc)
+            .into_iter()
+            .map(|(id, title)| json!({ "id": id, "title": title }))
+            .collect::<Vec<_>>()
+    )))
 }
 
 /// "owner", "edit" or "view" for a note the user may open; None otherwise.
@@ -79,13 +88,24 @@ pub struct CreateDoc {
 
 /// A new page, optionally already titled (the switcher's "Create “…”"). The title goes into the
 /// Y.Doc's meta map, where the editor reads it, as well as the title column.
-pub async fn create(State(s): State<AppState>, user: User, body: Option<Json<CreateDoc>>) -> Res<(StatusCode, Json<Value>)> {
-    let title: String = body.map(|b| b.0.title).unwrap_or_default().trim().chars().take(200).collect();
+pub async fn create(
+    State(s): State<AppState>,
+    user: User,
+    body: Option<Json<CreateDoc>>,
+) -> Res<(StatusCode, Json<Value>)> {
+    let title: String = body
+        .map(|b| b.0.title)
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .take(200)
+        .collect();
     let state = (!title.is_empty()).then(|| {
         let doc = yrs::Doc::new();
         let meta = doc.get_or_insert_map("meta");
         meta.insert(&mut doc.transact_mut(), "title", title.as_str());
-        doc.transact().encode_state_as_update_v1(&yrs::StateVector::default())
+        doc.transact()
+            .encode_state_as_update_v1(&yrs::StateVector::default())
     });
     let id: Uuid = sqlx::query_scalar("INSERT INTO documents (user_id, title, yjs_state) VALUES ($1, COALESCE(NULLIF($2, ''), 'Untitled'), $3) RETURNING id")
         .bind(user.id)
@@ -93,20 +113,37 @@ pub async fn create(State(s): State<AppState>, user: User, body: Option<Json<Cre
         .bind(state)
         .fetch_one(&s.db)
         .await?;
-    Ok((StatusCode::CREATED, Json(json!({ "id": id, "title": if title.is_empty() { "Untitled" } else { &title } }))))
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "id": id, "title": if title.is_empty() { "Untitled" } else { &title } })),
+    ))
 }
 
-pub async fn remove(State(s): State<AppState>, user: User, Path(id): Path<Uuid>) -> Res<StatusCode> {
-    let r = sqlx::query("DELETE FROM documents WHERE id = $1 AND user_id = $2").bind(id).bind(user.id).execute(&s.db).await?;
-    Ok(if r.rows_affected() > 0 { StatusCode::NO_CONTENT } else { StatusCode::NOT_FOUND })
+pub async fn remove(
+    State(s): State<AppState>,
+    user: User,
+    Path(id): Path<Uuid>,
+) -> Res<StatusCode> {
+    let r = sqlx::query("DELETE FROM documents WHERE id = $1 AND user_id = $2")
+        .bind(id)
+        .bind(user.id)
+        .execute(&s.db)
+        .await?;
+    Ok(if r.rows_affected() > 0 {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    })
 }
 
 pub async fn owns(s: &AppState, user: Uuid, doc: Uuid) -> Res<bool> {
-    Ok(sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM documents WHERE id = $1 AND user_id = $2)")
-        .bind(doc)
-        .bind(user)
-        .fetch_one(&s.db)
-        .await?)
+    Ok(
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM documents WHERE id = $1 AND user_id = $2)")
+            .bind(doc)
+            .bind(user)
+            .fetch_one(&s.db)
+            .await?,
+    )
 }
 
 #[derive(Deserialize)]
@@ -115,7 +152,12 @@ pub struct McpToggle {
 }
 
 /// FR-3.2: expose (or hide) a document to the owner's MCP clients under a stable slug.
-pub async fn set_mcp(State(s): State<AppState>, user: User, Path(id): Path<Uuid>, Json(b): Json<McpToggle>) -> Res<Json<Value>> {
+pub async fn set_mcp(
+    State(s): State<AppState>,
+    user: User,
+    Path(id): Path<Uuid>,
+    Json(b): Json<McpToggle>,
+) -> Res<Json<Value>> {
     let slug: Option<Option<String>> = if b.enabled {
         // Keep an existing slug so configured agents keep working across toggles.
         sqlx::query_scalar(
@@ -146,7 +188,13 @@ pub struct Tags {
 fn clean_tags(raw: Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for t in raw {
-        let t: String = t.trim().trim_start_matches('#').chars().filter(|c| !c.is_control()).take(40).collect();
+        let t: String = t
+            .trim()
+            .trim_start_matches('#')
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(40)
+            .collect();
         let t = t.trim().to_string();
         if !t.is_empty() && !out.iter().any(|o| o.to_lowercase() == t.to_lowercase()) {
             out.push(t);
@@ -157,14 +205,28 @@ fn clean_tags(raw: Vec<String>) -> Vec<String> {
 }
 
 /// Replaces your tags on a note you can open. Others who can open it never see them.
-pub async fn set_tags(State(s): State<AppState>, user: User, Path(id): Path<Uuid>, Json(b): Json<Tags>) -> Res<Json<Vec<String>>> {
+pub async fn set_tags(
+    State(s): State<AppState>,
+    user: User,
+    Path(id): Path<Uuid>,
+    Json(b): Json<Tags>,
+) -> Res<Json<Vec<String>>> {
     if access(&s, user.id, id).await?.is_none() {
         return Err(AppError::new(StatusCode::NOT_FOUND, "no such document"));
     }
     let tags = clean_tags(b.tags);
     let mut tx = s.db.begin().await?;
-    sqlx::query("DELETE FROM note_tags WHERE user_id = $1 AND doc_id = $2").bind(user.id).bind(id).execute(&mut *tx).await?;
-    sqlx::query("INSERT INTO note_tags (user_id, doc_id, tag) SELECT $1, $2, unnest($3::TEXT[])").bind(user.id).bind(id).bind(&tags).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM note_tags WHERE user_id = $1 AND doc_id = $2")
+        .bind(user.id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("INSERT INTO note_tags (user_id, doc_id, tag) SELECT $1, $2, unnest($3::TEXT[])")
+        .bind(user.id)
+        .bind(id)
+        .bind(&tags)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(Json(tags))
 }
@@ -173,8 +235,16 @@ pub async fn set_tags(State(s): State<AppState>, user: User, Path(id): Path<Uuid
 mod tests {
     #[test]
     fn tags_are_cleaned() {
-        let raw = ["  Work ", "#ideas", "work", "", "a\nb", &"x".repeat(50)].map(String::from).to_vec();
-        assert_eq!(super::clean_tags(raw), ["Work", "ideas", "ab", &"x".repeat(40)]);
-        assert_eq!(super::clean_tags((0..30).map(|i| i.to_string()).collect()).len(), 20);
+        let raw = ["  Work ", "#ideas", "work", "", "a\nb", &"x".repeat(50)]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(
+            super::clean_tags(raw),
+            ["Work", "ideas", "ab", &"x".repeat(40)]
+        );
+        assert_eq!(
+            super::clean_tags((0..30).map(|i| i.to_string()).collect()).len(),
+            20
+        );
     }
 }

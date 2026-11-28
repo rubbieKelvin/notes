@@ -1,12 +1,12 @@
-use crate::{auth::User, crypto, AppError, AppState, Res};
+use crate::{AppError, AppState, Res, auth::User, crypto};
 use axum::{
+    Json,
     extract::{Path, State},
     http::StatusCode,
-    Json,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 pub const SCOPES: [&str; 2] = ["ingest", "mcp"];
@@ -35,13 +35,23 @@ pub struct NewToken {
 }
 
 /// The raw token is returned exactly once; only its hash is stored.
-pub async fn create(State(s): State<AppState>, user: User, Json(b): Json<NewToken>) -> Res<(StatusCode, Json<Value>)> {
+pub async fn create(
+    State(s): State<AppState>,
+    user: User,
+    Json(b): Json<NewToken>,
+) -> Res<(StatusCode, Json<Value>)> {
     let name = b.name.trim();
     if name.is_empty() || name.len() > 100 {
-        return Err(AppError::new(StatusCode::BAD_REQUEST, "give the token a name"));
+        return Err(AppError::new(
+            StatusCode::BAD_REQUEST,
+            "give the token a name",
+        ));
     }
     if b.scopes.is_empty() || !b.scopes.iter().all(|sc| SCOPES.contains(&sc.as_str())) {
-        return Err(AppError::new(StatusCode::BAD_REQUEST, "scopes must be a non-empty subset of: ingest, mcp"));
+        return Err(AppError::new(
+            StatusCode::BAD_REQUEST,
+            "scopes must be a non-empty subset of: ingest, mcp",
+        ));
     }
     let token = crypto::new_token("on_");
     let id: Uuid = sqlx::query_scalar("INSERT INTO api_tokens (user_id, name, token_hash, scopes) VALUES ($1, $2, $3, $4) RETURNING id")
@@ -51,10 +61,25 @@ pub async fn create(State(s): State<AppState>, user: User, Json(b): Json<NewToke
         .bind(&b.scopes)
         .fetch_one(&s.db)
         .await?;
-    Ok((StatusCode::CREATED, Json(json!({ "id": id, "token": token }))))
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "id": id, "token": token })),
+    ))
 }
 
-pub async fn revoke(State(s): State<AppState>, user: User, Path(id): Path<Uuid>) -> Res<StatusCode> {
-    let r = sqlx::query("DELETE FROM api_tokens WHERE id = $1 AND user_id = $2").bind(id).bind(user.id).execute(&s.db).await?;
-    Ok(if r.rows_affected() > 0 { StatusCode::NO_CONTENT } else { StatusCode::NOT_FOUND })
+pub async fn revoke(
+    State(s): State<AppState>,
+    user: User,
+    Path(id): Path<Uuid>,
+) -> Res<StatusCode> {
+    let r = sqlx::query("DELETE FROM api_tokens WHERE id = $1 AND user_id = $2")
+        .bind(id)
+        .bind(user.id)
+        .execute(&s.db)
+        .await?;
+    Ok(if r.rows_affected() > 0 {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    })
 }
