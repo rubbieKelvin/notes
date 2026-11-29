@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { BadgeCheck, Lightbulb, Pencil, Scale, Trash2, Ungroup } from '@lucide/vue'
+import {
+  BadgeCheck, BetweenHorizontalEnd, BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart,
+  Columns2, Lightbulb, PanelTop, Pencil, Rows2, Scale, TableCellsMerge, TableCellsSplit, Trash2, Ungroup,
+} from '@lucide/vue'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { NodeSelection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/vue-3'
@@ -12,11 +15,29 @@ import { clipPrompt } from './SlashCommand'
 
 /** Per-block actions for our note elements, pinned to the block the cursor is in. */
 const props = defineProps<{ editor: Editor; column: HTMLElement }>()
-const BLOCKS: Record<string, string> = { callout: 'Callout', aiSource: 'AI source', clip: 'Clip', runbook: 'Runbook', mermaid: 'Diagram' }
+const BLOCKS: Record<string, string> = { callout: 'Callout', aiSource: 'AI source', clip: 'Clip', runbook: 'Runbook', mermaid: 'Diagram', table: 'Table' }
 const kinds = [
   { kind: 'hypothesis', label: 'Hypothesis', icon: Lightbulb },
   { kind: 'fact', label: 'Evidence', icon: BadgeCheck },
   { kind: 'contradicts', label: 'Contradicts', icon: Scale },
+]
+type TableAction = { label: string; icon: typeof PanelTop; danger?: boolean; can?: () => boolean; run: () => void }
+const tableGroups: TableAction[][] = [
+  [
+    { label: 'Add column before', icon: BetweenVerticalStart, run: () => props.editor.chain().focus().addColumnBefore().run() },
+    { label: 'Add column after', icon: BetweenVerticalEnd, run: () => props.editor.chain().focus().addColumnAfter().run() },
+    { label: 'Delete column', icon: Columns2, danger: true, run: () => props.editor.chain().focus().deleteColumn().run() },
+  ],
+  [
+    { label: 'Add row before', icon: BetweenHorizontalStart, run: () => props.editor.chain().focus().addRowBefore().run() },
+    { label: 'Add row after', icon: BetweenHorizontalEnd, run: () => props.editor.chain().focus().addRowAfter().run() },
+    { label: 'Delete row', icon: Rows2, danger: true, run: () => props.editor.chain().focus().deleteRow().run() },
+  ],
+  [
+    { label: 'Toggle header row', icon: PanelTop, run: () => props.editor.chain().focus().toggleHeaderRow().run() },
+    { label: 'Merge cells', icon: TableCellsMerge, can: () => props.editor.can().mergeCells(), run: () => props.editor.chain().focus().mergeCells().run() },
+    { label: 'Split cell', icon: TableCellsSplit, can: () => props.editor.can().splitCell(), run: () => props.editor.chain().focus().splitCell().run() },
+  ],
 ]
 
 const block = shallowRef<{ node: PMNode; pos: number } | null>(null)
@@ -35,8 +56,8 @@ function update() {
   if (!found || !dom || !props.editor.isFocused) return void (block.value = null)
   const box = props.column.getBoundingClientRect()
   const r = dom.getBoundingClientRect()
-  // inside the block's top-right corner, so it never covers the block above
-  top.value = r.top - box.top + 6
+  // inside the block's top-right corner, so it never covers the block above (tables sit just above so header cells stay clear)
+  top.value = r.top - box.top + (found.node.type.name === 'table' ? -34 : 6)
   right.value = box.right - r.right + 6
   block.value = found
 }
@@ -85,6 +106,17 @@ async function editClip() {
           <TooltipContent>{{ k.label }}</TooltipContent>
         </Tooltip>
         <Separator orientation="vertical" class="mx-0.5 h-4!" />
+      </template>
+      <template v-if="block.node.type.name === 'table'">
+        <template v-for="(group, gi) in tableGroups" :key="gi">
+          <Tooltip v-for="a in group" :key="a.label">
+            <TooltipTrigger as-child>
+              <Button variant="ghost" size="icon-xs" :aria-label="a.label" :disabled="a.can && !a.can()" :class="a.danger && 'hover:bg-destructive/10 hover:text-destructive'" @click="a.run"><component :is="a.icon" /></Button>
+            </TooltipTrigger>
+            <TooltipContent>{{ a.label }}</TooltipContent>
+          </Tooltip>
+          <Separator orientation="vertical" class="mx-0.5 h-4!" />
+        </template>
       </template>
       <Tooltip v-if="block.node.type.name === 'callout' || block.node.type.name === 'aiSource'">
         <TooltipTrigger as-child><Button variant="ghost" size="icon-xs" aria-label="Unwrap" @click="unwrap"><Ungroup /></Button></TooltipTrigger>

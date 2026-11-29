@@ -130,6 +130,16 @@
 .ProseMirror div[data-type="callout"][data-kind="contradicts"] { @apply border-rose-400 bg-rose-50/60; }
 .ProseMirror div[data-type="callout"][data-kind="contradicts"]::before { content: "Contradicts"; @apply text-rose-700; }
 
+/* Tables (@tiptap/extension-table) */
+.ProseMirror .tableWrapper { @apply my-4 overflow-x-auto; }
+.ProseMirror table { @apply m-0 w-full table-fixed border-collapse overflow-hidden; }
+.ProseMirror td, .ProseMirror th { @apply relative box-border min-w-4 border border-stone-200 px-2.5 py-1.5 align-top; }
+.ProseMirror th { @apply bg-stone-50 text-left font-medium; }
+.ProseMirror td > *, .ProseMirror th > * { @apply my-0; }
+.ProseMirror .selectedCell::after { content: ""; @apply pointer-events-none absolute inset-0 z-10 bg-primary/10; }
+.ProseMirror .column-resize-handle { @apply pointer-events-none absolute top-0 -right-0.5 -bottom-0.5 w-1 bg-primary/60; }
+.ProseMirror.resize-cursor { cursor: col-resize; }
+
 /* Note typography: hierarchy comes from size, never bold. Medium (500) is the heaviest weight in a note. */
 .prose :is(h1, h2, h3, h4, h5, h6, strong, b, th, dt, blockquote, code, a) { font-weight: 400; }
 .prose :is(h3, h4, h5, h6, strong, b, th, dt) { font-weight: 500; }

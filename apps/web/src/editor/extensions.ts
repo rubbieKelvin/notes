@@ -5,6 +5,7 @@ import { Collaboration } from '@tiptap/extension-collaboration'
 import { Mathematics } from '@tiptap/extension-mathematics'
 import { Placeholder } from '@tiptap/extensions'
 import { StarterKit } from '@tiptap/starter-kit'
+import { TableKit } from '@tiptap/extension-table'
 import { common, createLowlight } from 'lowlight'
 import { markRaw } from 'vue'
 import type { WebsocketProvider } from 'y-websocket'
@@ -34,6 +35,7 @@ export function noteExtensions(o: { ydoc: Y.Doc; provider: WebsocketProvider | n
     StarterKit.configure({ codeBlock: false, undoRedo: false }), // Collaboration brings its own CRDT-aware undo
     Collaboration.configure({ document: o.ydoc, field: o.field ?? 'default' }),
     CodeBlockLowlight.configure({ lowlight: createLowlight(common) }),
+    TableKit.configure({ table: { resizable: true, renderWrapper: true } }),
     Checklist,
     ChecklistItem,
     Placeholder.configure({ placeholder: o.readOnly ? '' : "Type '/' for commands…" }),

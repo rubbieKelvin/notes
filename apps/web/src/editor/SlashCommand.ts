@@ -1,6 +1,6 @@
 import {
   BadgeCheck, Braces, FileText, Link2, Film, Image, Music, Paperclip, Heading1, Heading2, Heading3, Lightbulb, List, ListChecks, ListOrdered, Minus, PenTool,
-  Quote, Radical, Scale, Sigma, SquarePlay, SquareTerminal, Workflow, type LucideIcon,
+  Quote, Radical, Scale, Sigma, SquarePlay, SquareTerminal, Table, Workflow, type LucideIcon,
 } from '@lucide/vue'
 import { Extension, type Editor, type Range } from '@tiptap/core'
 import Suggestion, { exitSuggestion } from '@tiptap/suggestion'
@@ -43,6 +43,7 @@ export const slashItems: SlashItem[] = ([
   { group: 'Basic', title: 'Checklist', description: 'Track tasks', icon: ListChecks, keywords: ['todo', 'task', 'checkbox', '[]'], run: (e, r) => e.chain().focus().deleteRange(r).toggleTaskList().run() },
   { group: 'Basic', title: 'Quote', description: 'Quoted text', icon: Quote, keywords: ['blockquote', '>'], run: (e, r) => e.chain().focus().deleteRange(r).toggleBlockquote().run() },
   { group: 'Basic', title: 'Code block', description: 'Syntax-highlighted code', icon: Braces, keywords: ['code', 'snippet', '```'], run: (e, r) => e.chain().focus().deleteRange(r).toggleCodeBlock().run() },
+  { group: 'Basic', title: 'Table', description: 'Rows and columns', icon: Table, keywords: ['table', 'grid', 'spreadsheet', 'columns', 'rows'], run: (e, r) => e.chain().focus().deleteRange(r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
   { group: 'Basic', title: 'Divider', description: 'Separate sections', icon: Minus, keywords: ['hr', 'rule', 'line', '---'], run: (e, r) => e.chain().focus().deleteRange(r).setHorizontalRule().run() },
 
   { group: 'Basic', title: 'Link to note', description: 'Reference another note (or type [[)', icon: Link2, keywords: ['reference', 'mention', 'page', '[['], run: (e, r) => e.chain().focus().deleteRange(r).insertContent('[[').run() },
