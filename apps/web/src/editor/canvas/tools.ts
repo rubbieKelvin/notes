@@ -3,7 +3,7 @@ import {
   bindTarget, center, contains, dist, hitTest, inBox, intersects, outline, pageBounds, pointInPolygon, rotated, scaled, translated, union,
 } from './geometry'
 import { newId, type Store } from './store'
-import { fontSizeFor, type Box, type Pt, type Shape, type Tool } from './types'
+import { type Box, type FontFamily, type FontWeight, type Pt, type Shape, type Tool } from './types'
 
 export interface Ctx {
   store: Store
@@ -13,7 +13,7 @@ export interface Ctx {
   lasso: ShallowRef<Pt[] | null>
   erasing: ShallowRef<Set<string>>
   editingId: Ref<string | null>
-  style: { color: string; size: number; fill: boolean }
+  style: { color: string; size: number; fill: boolean; fontFamily: FontFamily; fontSize: number; fontWeight: FontWeight }
   zoom: () => number
   toPage: (clientX: number, clientY: number) => Pt
   pan: (dx: number, dy: number) => void
@@ -139,8 +139,8 @@ function eraser(ctx: Ctx, p: Pt): Gesture {
 }
 
 export function createText(ctx: Ctx, p: Pt) {
-  const fontSize = fontSizeFor(ctx.style.size)
-  const s = base(ctx, 'text', { x: p.x, y: p.y - fontSize * 0.7 }, { text: '', fontSize, fill: undefined, size: undefined, w: 4, h: fontSize * 1.35 })
+  const { fontSize, fontFamily, fontWeight } = ctx.style
+  const s = base(ctx, 'text', { x: p.x, y: p.y - fontSize * 0.7 }, { text: '', fontSize, fontFamily, fontWeight, fill: undefined, size: undefined, w: 4, h: fontSize * 1.35 })
   ctx.store.create([s])
   ctx.selected.value = new Set([s.id])
   ctx.editingId.value = s.id

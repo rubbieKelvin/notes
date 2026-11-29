@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { ArrowUpRight, ChevronUp, Circle, Eraser, Frame, Hand, ImagePlus, Minus, MousePointer2, Pencil, Redo2, Square, Type, Undo2 } from '@lucide/vue'
+import { ALargeSmall, ArrowUpRight, ChevronUp, Circle, Eraser, Frame, Hand, ImagePlus, Minus, MousePointer2, Pencil, Redo2, Square, Type, Undo2 } from '@lucide/vue'
 import { SliderRange, SliderRoot, SliderThumb, SliderTrack } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
-import { COLORS, SIZE_BANDS, SIZE_MAX, SIZE_MIN, sizeLabel, type Tool } from './types'
+import { COLORS, FONT_FAMILIES, FONT_WEIGHTS, SIZE_BANDS, SIZE_MAX, SIZE_MIN, TEXT_SIZES, TEXT_SIZE_MAX, TEXT_SIZE_MIN, sizeLabel, type FontFamily, type FontWeight, type Tool } from './types'
 
 /** compact: the inline (collapsed) canvas, where shapes fold into one popover. */
-const props = defineProps<{ tool: Tool; style: { color: string; size: number; fill: boolean }; compact?: boolean }>()
-const emit = defineEmits<{ menu: [open: boolean]; tool: [Tool]; color: [string]; size: [number]; fill: [boolean]; image: []; undo: []; redo: [] }>()
+const props = defineProps<{ tool: Tool; style: { color: string; size: number; fill: boolean; fontFamily: FontFamily; fontSize: number; fontWeight: FontWeight }; compact?: boolean }>()
+const emit = defineEmits<{ menu: [open: boolean]; tool: [Tool]; color: [string]; size: [number]; fill: [boolean]; fontFamily: [FontFamily]; fontSize: [number]; fontWeight: [FontWeight]; image: []; undo: []; redo: [] }>()
 
 const BASIC = [
   { id: 'select', icon: MousePointer2, label: 'Select', key: 'V' },
@@ -41,8 +41,9 @@ function pickShape(s: (typeof SHAPES)[number]) {
 const colorLabel = computed(() => COLORS.find((c) => c.value === props.style.color)?.label ?? 'Custom')
 const colorOpen = ref(false)
 const sizeOpen = ref(false)
+const textStyleOpen = ref(false)
 // While a popover is open the toolbar must stay visible, even with the pointer over the popover outside the canvas.
-watch(() => shapesOpen.value || colorOpen.value || sizeOpen.value, (open) => emit('menu', open))
+watch(() => shapesOpen.value || colorOpen.value || sizeOpen.value || textStyleOpen.value, (open) => emit('menu', open))
 const bandWidth = (b: (typeof SIZE_BANDS)[number]) => `${((b.to - b.from + 1) / (SIZE_MAX - SIZE_MIN + 1)) * 100}%`
 const pop = 'z-[1001] w-auto p-3'
 </script>
@@ -140,6 +141,59 @@ const pop = 'z-[1001] w-auto p-3'
         <svg class="mt-3 h-6 w-full" viewBox="0 0 220 24" aria-hidden="true">
           <path d="M6 16 C 60 2, 110 26, 214 8" fill="none" :stroke="style.color" :stroke-width="style.size" stroke-linecap="round" />
         </svg>
+      </PopoverContent>
+    </Popover>
+
+    <Popover v-model:open="textStyleOpen">
+      <PopoverTrigger as-child>
+        <Button variant="ghost" size="icon-sm" aria-label="Text style" title="Font, size & weight"><ALargeSmall /></Button>
+      </PopoverTrigger>
+      <PopoverContent side="top" :class="[pop, 'w-64 space-y-3']">
+        <div>
+          <p class="mb-1.5 text-xs font-medium text-muted-foreground">Font</p>
+          <div class="grid grid-cols-3 gap-1">
+            <button
+              v-for="f in FONT_FAMILIES" :key="f.value" type="button" :aria-pressed="style.fontFamily === f.value"
+              class="rounded-md border px-2 py-1 text-xs hover:bg-accent"
+              :class="style.fontFamily === f.value ? 'border-ring bg-accent font-medium text-accent-foreground' : 'border-transparent'"
+              :style="{ fontFamily: f.css }" @click="emit('fontFamily', f.value)"
+            >{{ f.label }}</button>
+          </div>
+        </div>
+        <div>
+          <div class="mb-1.5 flex items-baseline justify-between">
+            <p class="text-xs font-medium text-muted-foreground">Text size</p>
+            <p class="text-xs tabular-nums">{{ style.fontSize }}px</p>
+          </div>
+          <SliderRoot
+            :model-value="[style.fontSize]" :min="TEXT_SIZE_MIN" :max="TEXT_SIZE_MAX" :step="1" aria-label="Text size"
+            class="relative flex h-5 w-full touch-none items-center select-none" @update:model-value="emit('fontSize', $event![0])"
+          >
+            <SliderTrack class="relative h-1.5 grow overflow-hidden rounded-full bg-muted">
+              <SliderRange class="absolute h-full bg-primary" />
+            </SliderTrack>
+            <SliderThumb class="block size-4 rounded-full border-2 border-primary bg-background shadow focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none" />
+          </SliderRoot>
+          <div class="mt-1.5 grid grid-cols-4 gap-1">
+            <button
+              v-for="sz in TEXT_SIZES" :key="sz.label" type="button" :aria-pressed="style.fontSize === sz.px"
+              class="rounded-md border px-2 py-1 text-xs hover:bg-accent"
+              :class="style.fontSize === sz.px ? 'border-ring bg-accent font-medium text-accent-foreground' : 'border-transparent'"
+              @click="emit('fontSize', sz.px)"
+            >{{ sz.label }}</button>
+          </div>
+        </div>
+        <div>
+          <p class="mb-1.5 text-xs font-medium text-muted-foreground">Weight</p>
+          <div class="grid grid-cols-4 gap-1">
+            <button
+              v-for="w in FONT_WEIGHTS" :key="w.value" type="button" :aria-pressed="style.fontWeight === w.value"
+              class="rounded-md border px-1.5 py-1 text-[11px] hover:bg-accent"
+              :class="style.fontWeight === w.value ? 'border-ring bg-accent text-accent-foreground' : 'border-transparent'"
+              :style="{ fontWeight: w.value }" @click="emit('fontWeight', w.value)"
+            >{{ w.label }}</button>
+          </div>
+        </div>
       </PopoverContent>
     </Popover>
 

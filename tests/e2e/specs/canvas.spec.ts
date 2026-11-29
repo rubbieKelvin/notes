@@ -211,7 +211,7 @@ test('text tool stays in edit mode when clicking the canvas and commits typed te
   await openEditor(page)
   const box = await addCanvas(page)
   await page.mouse.move(box.x + 200, box.y + 200)
-  await page.getByRole('button', { name: 'Text' }).click()
+  await page.getByRole('button', { name: 'Text', exact: true }).click()
   await page.mouse.click(box.x + 150, box.y + 150)
   const editable = canvasEl(page).locator('[contenteditable=plaintext-only]')
   await expect(editable).toBeVisible()
@@ -220,4 +220,14 @@ test('text tool stays in edit mode when clicking the canvas and commits typed te
   await page.keyboard.press('Escape')
   await expect(shapes(page, 'text')).toHaveCount(1)
   await expect(shapes(page, 'text')).toContainText('Hello canvas')
+
+  // Restyle the selected text shape: font, size, weight
+  await page.getByRole('button', { name: 'Text style' }).click()
+  await page.getByRole('button', { name: 'Mono' }).click()
+  await page.getByRole('button', { name: 'L', exact: true }).click()
+  await page.getByRole('button', { name: 'Bold', exact: true }).click()
+  const styled = shapes(page, 'text').locator('foreignObject > div')
+  await expect(styled).toHaveCSS('font-family', /monospace/i)
+  await expect(styled).toHaveCSS('font-size', '28px')
+  await expect(styled).toHaveCSS('font-weight', '700')
 })

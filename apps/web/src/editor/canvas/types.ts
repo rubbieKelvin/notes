@@ -28,6 +28,8 @@ export interface Shape {
   end?: End
   text?: string
   fontSize?: number
+  fontFamily?: FontFamily
+  fontWeight?: FontWeight
   src?: string
   latex?: string
   name?: string
@@ -57,6 +59,31 @@ export const SIZE_BANDS = [
 export const sizeLabel = (size: number) => SIZE_BANDS.find((b) => size <= b.to)?.label ?? 'Thick'
 /** Text follows stroke size: 2 → 16px, 4 → 21px, 8 → 32px. */
 export const fontSizeFor = (size: number) => Math.round(11 + size * 2.6)
+
+export const FONT_FAMILIES = [
+  { value: 'sans', label: 'Sans', css: 'Inter Variable, system-ui, sans-serif' },
+  { value: 'serif', label: 'Serif', css: 'Georgia, Cambria, "Times New Roman", serif' },
+  { value: 'mono', label: 'Mono', css: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' },
+] as const
+export type FontFamily = (typeof FONT_FAMILIES)[number]['value']
+export const fontCss = (f?: FontFamily) => FONT_FAMILIES.find((x) => x.value === f)?.css ?? FONT_FAMILIES[0].css
+
+export const FONT_WEIGHTS = [
+  { value: 400, label: 'Regular' },
+  { value: 500, label: 'Medium' },
+  { value: 600, label: 'Semibold' },
+  { value: 700, label: 'Bold' },
+] as const
+export type FontWeight = (typeof FONT_WEIGHTS)[number]['value']
+
+export const TEXT_SIZE_MIN = 12
+export const TEXT_SIZE_MAX = 72
+export const TEXT_SIZES = [
+  { label: 'S', px: 14 },
+  { label: 'M', px: 20 },
+  { label: 'L', px: 28 },
+  { label: 'XL', px: 40 },
+] as const
 
 /** Shapes an arrow can attach to. */
 export const BINDABLE = new Set<ShapeType>(['rect', 'ellipse', 'text', 'image', 'math', 'frame', 'note', 'draw'])

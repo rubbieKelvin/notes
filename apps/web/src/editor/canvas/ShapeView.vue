@@ -3,7 +3,7 @@ import katex from "katex";
 import { computed, nextTick, onMounted, onUpdated, ref, watch } from "vue";
 import { center, linePoints, localBox, type Shapes } from "./geometry";
 import { arrowHead, strokePath } from "./stroke";
-import type { Shape } from "./types";
+import { fontCss, type Shape } from "./types";
 
 // Inline styles only: exported SVGs carry no stylesheet but these.
 const props = defineProps<{
@@ -213,8 +213,9 @@ const commit = () => emit("commit", editor.value?.textContent ?? "");
           boxShadow: s.type === 'note' ? '0 1px 3px rgba(0,0,0,.15)' : 'none',
           borderRadius: s.type === 'note' ? '4px' : '0',
           color: s.type === 'note' ? '#171717' : color,
-          fontFamily: 'Inter Variable, system-ui, sans-serif',
-          fontSize: `${s.type === 'note' ? 14 : (s.fontSize ?? 20)}px`,
+          fontFamily: fontCss(s.fontFamily),
+          fontSize: `${s.type === 'note' ? (s.fontSize ?? 14) : (s.fontSize ?? 20)}px`,
+          fontWeight: s.fontWeight ?? 400,
           lineHeight: 1.35,
           whiteSpace: s.type === 'note' ? 'pre-wrap' : 'pre',
           overflowWrap: 'anywhere',

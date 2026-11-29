@@ -11,7 +11,7 @@ import ShapeView from './ShapeView.vue'
 import { createStore, newId, QUIET, type ShapeMap } from './store'
 import Toolbar from './Toolbar.vue'
 import { begin, createText, pan as panGesture, selectionBounds, topHit, transform, type Ctx, type Gesture } from './tools'
-import { COLORS, fontSizeFor, type Box, type Pt, type Shape, type Tool } from './types'
+import { COLORS, fontSizeFor, type Box, type FontFamily, type FontWeight, type Pt, type Shape, type Tool } from './types'
 
 const props = defineProps<{ ydoc: Y.Doc; map: ShapeMap; canvasId: string; docId: string; readOnly?: boolean; awareness?: Awareness; expanded: boolean; pure: boolean }>()
 const emit = defineEmits<{ toggleExpand: []; togglePure: []; collapse: []; selection: [count: number] }>()
@@ -62,7 +62,7 @@ const centerOn = (p: Pt) => { cam.x = size.w / 2 - p.x * cam.z; cam.y = size.h /
 
 // ── state shared with the tools ──
 const tool = ref<Tool>('select')
-const style = reactive({ color: COLORS[0].value as string, size: 4, fill: false })
+const style = reactive({ color: COLORS[0].value as string, size: 4, fill: false, fontFamily: 'sans' as FontFamily, fontSize: 20, fontWeight: 400 as FontWeight })
 const selected = shallowRef(new Set<string>())
 const draft = shallowRef<Shape | null>(null)
 const marquee = shallowRef<Box | null>(null)
@@ -84,14 +84,22 @@ watch(store.shapes, (all) => {
 watch(selected, (s) => emit('selection', s.size))
 
 // Restyling the selection follows the toolbar.
-function setStyle<K extends 'color' | 'size' | 'fill'>(k: K, v: (typeof style)[K]) {
+function setStyle<K extends keyof typeof style>(k: K, v: (typeof style)[K]) {
   style[k] = v
+  if (k === 'size') style.fontSize = fontSizeFor(v as number)
   if (!selected.value.size) return
-  store.update(Object.fromEntries([...selected.value].map((id) => {
+  const patch: Record<string, Partial<Shape>> = {}
+  for (const id of selected.value) {
     const s = store.shapes.value.get(id)!
-    if (k === 'size' && s.type === 'text') return [id, { fontSize: fontSizeFor(v as number) }]
-    return [id, { [k]: v }]
-  })))
+    if (k === 'fontFamily' || k === 'fontSize' || k === 'fontWeight') {
+      if (s.type === 'text' || s.type === 'note') patch[id] = { [k]: v }
+    } else if (k === 'size' && s.type === 'text') {
+      patch[id] = { fontSize: fontSizeFor(v as number) }
+    } else {
+      patch[id] = { [k]: v }
+    }
+  }
+  if (Object.keys(patch).length) store.update(patch)
 }
 
 // ── rendering: only what's on screen ──
@@ -506,7 +514,8 @@ defineExpose({
     >
       <Toolbar
         :tool="tool" :style="style" :compact="!expanded" @menu="menuOpen = $event" @tool="tool = $event" @color="setStyle('color', $event)" @size="setStyle('size', $event)"
-        @fill="setStyle('fill', $event)" @image="fileInput?.click()" @undo="store.undo.undo()" @redo="store.undo.redo()"
+        @fill="setStyle('fill', $event)" @font-family="setStyle('fontFamily', $event)" @font-size="setStyle('fontSize', $event)" @font-weight="setStyle('fontWeight', $event)"
+        @image="fileInput?.click()" @undo="store.undo.undo()" @redo="store.undo.redo()"
       />
     </div>
     <div v-if="expanded && !pure" data-chrome class="absolute right-3 bottom-3">
