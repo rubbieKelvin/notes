@@ -12,6 +12,7 @@ mod mcp;
 mod share;
 mod sync;
 mod text;
+mod thumbnail;
 mod tokens;
 
 use axum::Json;
@@ -127,6 +128,7 @@ pub fn app(state: AppState) -> Router {
         .route("/v1/comments/{id}/reactions", post(comments::react_comment))
         .route("/v1/public/{handle}", get(share::profile))
         .route("/v1/public/{handle}/{id}", get(share::note))
+        .route("/v1/public/{handle}/{id}/thumbnail", get(share::thumbnail))
         .route("/v1/sync/{id}", get(sync::connect))
         .route("/v1/notes/ingest", post(inbox::ingest))
         .route("/v1/inbox", get(inbox::list))
@@ -149,12 +151,14 @@ pub fn app(state: AppState) -> Router {
 
 /// With WEB_DIR set (the built web app), serves it for every path the API doesn't own; unknown paths get
 /// index.html so the app's own routes (/d/…, /notes, …) load. Unset in dev, where Vite serves the app.
-fn with_web(router: Router) -> Router {
+fn with_web(router: Router, state: AppState) -> Router {
     let Some(dir) = env("WEB_DIR") else {
         return router;
     };
     let index = std::path::Path::new(&dir).join("index.html");
-    return router.fallback_service(ServeDir::new(&dir).fallback(ServeFile::new(index)));
+    return router
+        .route("/public/{handle}/{id}", get(share::public_page).with_state(state))
+        .fallback_service(ServeDir::new(&dir).fallback(ServeFile::new(index)));
 }
 
 /// FR-3.3 Knowledge Half-Life: archive unreviewed inbox items after 14 days; drop dead sessions, sign-in links and old telemetry.
@@ -243,7 +247,7 @@ async fn main() -> anyhow::Result<()> {
     let (stop_tx, mut stop_rx) = tokio::sync::watch::channel(());
 
     let server = tokio::spawn(
-        axum::serve(listener, with_web(app(state.clone())))
+        axum::serve(listener, with_web(app(state.clone()), state.clone()))
             .with_graceful_shutdown(async move {
                 let _ = stop_rx.changed().await;
             })

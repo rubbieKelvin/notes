@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { api, ApiError, errorText } from './api'
-import { ago, noteArt } from './noteArt'
+import { ago } from './noteArt'
 import { Button } from '@/components/ui/button'
 
 /** /public/@username: someone's public notes. Exists only while they have at least one. */
@@ -29,8 +29,8 @@ api<Profile>(`/v1/public/@${props.username}`)
     <ul class="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4" aria-label="Public notes">
       <li v-for="n in profile.notes" :key="n.id">
         <a :href="`/public/@${profile.username}/${n.id}`" class="group block overflow-hidden rounded-lg border bg-card transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" data-note-card>
-          <div class="grid h-32 place-items-center" :style="{ background: noteArt(n.id).bg }" aria-hidden="true">
-            <component :is="noteArt(n.id).icon" class="size-10 transition-transform group-hover:scale-110" :style="{ color: noteArt(n.id).fg }" :stroke-width="1.5" />
+          <div class="h-32 overflow-hidden bg-stone-50" aria-hidden="true">
+            <img :src="`/v1/public/@${profile.username}/${n.id}/thumbnail`" :alt="n.title || 'Untitled'" class="h-full w-full object-cover object-top transition-transform group-hover:scale-[1.03]" loading="lazy" />
           </div>
           <div class="grid gap-1 p-3">
             <h2 class="truncate text-sm font-medium">{{ n.title || 'Untitled' }}</h2>

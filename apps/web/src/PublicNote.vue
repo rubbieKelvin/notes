@@ -24,11 +24,33 @@ canvasesOf(ydoc)
 const { tabs, active } = useTabs(ydoc)
 const editor = useTabEditor(active, (field) => ({ editable: false, editorProps: { attributes: { class: 'prose prose-stone max-w-none' } }, extensions: noteExtensions({ ydoc, provider: null, docId: props.id, readOnly: true, field, editor: () => editor.value }) }))
 
+function setMeta(attr: 'name' | 'property', key: string, content: string) {
+  let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`)
+  if (!el) {
+    el = document.createElement('meta')
+    el.setAttribute(attr, key)
+    document.head.appendChild(el)
+  }
+  el.content = content
+}
+
 api<PublicNote>(`/v1/public/@${props.username}/${props.id}`)
   .then((d) => {
     Y.applyUpdate(ydoc, Uint8Array.from(atob(d.state), (c) => c.charCodeAt(0)))
     data.value = d
-    document.title = `${d.note.title || 'Untitled'} · ${d.owner.name}`
+    const title = d.note.title || 'Untitled'
+    const desc = d.note.description || `A public note by @${d.owner.username} on opennotes.`
+    const thumb = `${location.origin}/v1/public/@${d.owner.username}/${props.id}/thumbnail`
+    document.title = `${title} · ${d.owner.name}`
+    setMeta('name', 'description', desc)
+    setMeta('property', 'og:type', 'article')
+    setMeta('property', 'og:title', title)
+    setMeta('property', 'og:description', desc)
+    setMeta('property', 'og:image', thumb)
+    setMeta('name', 'twitter:card', 'summary_large_image')
+    setMeta('name', 'twitter:title', title)
+    setMeta('name', 'twitter:description', desc)
+    setMeta('name', 'twitter:image', thumb)
   })
   .catch((e) => (e instanceof ApiError && e.status === 404 ? (missing.value = true) : (error.value = errorText(e))))
 

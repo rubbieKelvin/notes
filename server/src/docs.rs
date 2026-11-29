@@ -129,11 +129,12 @@ pub async fn remove(
         .bind(user.id)
         .execute(&s.db)
         .await?;
-    Ok(if r.rows_affected() > 0 {
-        StatusCode::NO_CONTENT
+    if r.rows_affected() > 0 {
+        crate::thumbnail::delete(&s, id).await;
+        Ok(StatusCode::NO_CONTENT)
     } else {
-        StatusCode::NOT_FOUND
-    })
+        Ok(StatusCode::NOT_FOUND)
+    }
 }
 
 pub async fn owns(s: &AppState, user: Uuid, doc: Uuid) -> Res<bool> {

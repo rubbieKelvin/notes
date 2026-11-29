@@ -37,7 +37,7 @@ pub fn tab_list(doc: &Doc) -> Vec<(String, String)> {
 
 /// The note's tabs in order, as (title, content). The first tab of a note keeps the original "default" fragment;
 /// others live in "tab:<id>". A note that never had tabs is one untitled tab.
-fn tabs(doc: &Doc) -> Vec<(String, XmlFragmentRef)> {
+pub fn tabs(doc: &Doc) -> Vec<(String, XmlFragmentRef)> {
     let list = tab_list(doc);
     if list.is_empty() {
         return vec![(String::new(), doc.get_or_insert_xml_fragment("default"))];

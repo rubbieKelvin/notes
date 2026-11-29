@@ -1,9 +1,10 @@
 //! Sharing a note with people by email, and publishing notes at /public/@username/<id>.
-use crate::{AppError, AppState, Res, auth::User, docs, email, sync};
+use crate::{AppError, AppState, Res, auth::User, docs, email, sync, thumbnail};
 use axum::{
     Json,
     extract::{Path, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode, header},
+    response::{Html, IntoResponse},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{DateTime, Utc};
@@ -154,6 +155,22 @@ pub async fn set_public(
         .bind(b.public)
         .execute(&s.db)
         .await?;
+    if b.public {
+        if let Ok((title, description, username)) = sqlx::query_as::<_, (String, String, String)>(
+            "SELECT d.title, d.description, u.username FROM documents d JOIN users u ON u.id = d.user_id WHERE d.id = $1",
+        )
+        .bind(id)
+        .fetch_one(&s.db)
+        .await
+        {
+            let s2 = s.clone();
+            tokio::spawn(async move {
+                thumbnail::refresh(&s2, id, &title, &description, &username).await;
+            });
+        }
+    } else {
+        thumbnail::delete(&s, id).await;
+    }
     Ok(Json(json!({ "is_public": b.public })))
 }
 
@@ -216,4 +233,98 @@ pub async fn note(
     Ok(Json(
         json!({ "note": meta, "owner": { "name": name, "username": username }, "state": STANDARD.encode(state) }),
     ))
+}
+
+/// Social-card thumbnail (1200x630 SVG) for a public note, generated on demand and cached in ObjectStore (S3/fs).
+pub async fn thumbnail(
+    State(s): State<AppState>,
+    Path((h, id)): Path<(String, Uuid)>,
+) -> Res<impl IntoResponse> {
+    let (owner_id, _name, username) = owner(&s, &handle(&h)?).await?;
+    let meta: Option<PublicNote> = sqlx::query_as(
+        "SELECT id, title, description, updated_at FROM documents WHERE id = $1 AND user_id = $2 AND is_public",
+    )
+    .bind(id)
+    .bind(owner_id)
+    .fetch_optional(&s.db)
+    .await?;
+    let meta = meta.ok_or_else(not_found)?;
+    let bytes = thumbnail::get_or_generate(
+        &s,
+        id,
+        &meta.title,
+        &meta.description,
+        &username,
+        meta.updated_at,
+    )
+    .await?;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CONTENT_TYPE, "image/svg+xml".parse().unwrap());
+    headers.insert(header::CACHE_CONTROL, "public, max-age=60".parse().unwrap());
+    Ok((headers, bytes))
+}
+
+/// Serves `/public/{handle}/{id}` with Open Graph & Twitter Card meta tags injected into `index.html` when WEB_DIR is set.
+pub async fn public_page(
+    State(s): State<AppState>,
+    Path((h, id)): Path<(String, Uuid)>,
+) -> Html<String> {
+    let base_html = std::env::var("WEB_DIR")
+        .ok()
+        .and_then(|dir| std::fs::read_to_string(std::path::Path::new(&dir).join("index.html")).ok())
+        .unwrap_or_else(|| {
+            "<!doctype html><html lang=\"en\"><head><meta charset=\"UTF-8\" /><title>opennotes</title></head><body><div id=\"app\"></div></body></html>".to_string()
+        });
+
+    let Ok(uname) = handle(&h) else {
+        return Html(base_html);
+    };
+    let Ok((owner_id, _name, username)) = owner(&s, &uname).await else {
+        return Html(base_html);
+    };
+    let Ok(Some(meta)) = sqlx::query_as::<_, PublicNote>(
+        "SELECT id, title, description, updated_at FROM documents WHERE id = $1 AND user_id = $2 AND is_public",
+    )
+    .bind(id)
+    .bind(owner_id)
+    .fetch_optional(&s.db)
+    .await
+    else {
+        return Html(base_html);
+    };
+
+    let raw_title = if meta.title.trim().is_empty() {
+        "Untitled"
+    } else {
+        meta.title.trim()
+    };
+    let page_title = thumbnail::xml_escape(&format!("{raw_title} · opennotes"));
+    let og_title = thumbnail::xml_escape(raw_title);
+    let desc_raw = if meta.description.trim().is_empty() {
+        format!("A public note by @{username} on opennotes.")
+    } else {
+        meta.description.trim().to_string()
+    };
+    let og_desc = thumbnail::xml_escape(&desc_raw);
+    let base_url = s.cfg.public_url.trim_end_matches('/');
+    let url = thumbnail::xml_escape(&format!("{base_url}/public/@{username}/{id}"));
+    let image = thumbnail::xml_escape(&format!("{base_url}/v1/public/@{username}/{id}/thumbnail"));
+
+    let tags = format!(
+        "<meta name=\"description\" content=\"{og_desc}\" />\
+         <meta property=\"og:type\" content=\"article\" />\
+         <meta property=\"og:title\" content=\"{og_title}\" />\
+         <meta property=\"og:description\" content=\"{og_desc}\" />\
+         <meta property=\"og:url\" content=\"{url}\" />\
+         <meta property=\"og:image\" content=\"{image}\" />\
+         <meta name=\"twitter:card\" content=\"summary_large_image\" />\
+         <meta name=\"twitter:title\" content=\"{og_title}\" />\
+         <meta name=\"twitter:description\" content=\"{og_desc}\" />\
+         <meta name=\"twitter:image\" content=\"{image}\" />"
+    );
+
+    let html = base_html
+        .replace("<title>opennotes</title>", &format!("<title>{page_title}</title>"))
+        .replace("</head>", &format!("{tags}</head>"));
+    Html(html)
 }
