@@ -444,13 +444,18 @@ function readRemotes() {
 
 // ── lifecycle ──
 let resize: ResizeObserver | undefined
+let fitOnResize = true
+watch(() => props.expanded, () => { fitOnResize = true })
 onMounted(() => {
   const el = root.value!
   resize = new ResizeObserver(([e]) => {
-    const first = !size.w
     size.w = e.contentRect.width
     size.h = e.contentRect.height
-    if (first) { const b = contentBounds(); if (b) zoomToBounds(b, { maxZ: 1, animate: false }) }
+    if (fitOnResize && size.w && size.h) {
+      fitOnResize = false
+      const b = contentBounds()
+      if (b) zoomToBounds(b, { maxZ: 1, animate: false })
+    }
   })
   resize.observe(el)
   el.addEventListener('wheel', onWheel, { passive: false })

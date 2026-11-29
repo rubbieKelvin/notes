@@ -252,3 +252,30 @@ test('holding Shift shows a quick style palette at the cursor and hides on relea
   await expect(shapes(page, 'rect').locator('rect')).toHaveAttribute('stroke', '#2563eb')
   await expect(shapes(page, 'rect').locator('rect')).toHaveAttribute('stroke-width', '10')
 })
+
+test('minimizing and expanding centers and fits all canvas content', async ({ page, user: _ }) => {
+  await openEditor(page)
+  const box = await addCanvas(page)
+  await page.mouse.click(box.x + 50, box.y + 50)
+  await page.keyboard.press('Meta+Shift+E')
+  await expect.poll(async () => (await canvasEl(page).boundingBox())?.height).toBe(900)
+
+  const big = (await canvasEl(page).boundingBox())!
+  await page.getByRole('button', { name: 'Rectangle' }).click()
+  await drag(page, { x: big.x + 80, y: big.y + 80 }, { x: big.x + big.width - 80, y: big.y + big.height - 120 })
+  await expect(shapes(page, 'rect')).toHaveCount(1)
+
+  await page.keyboard.press('Escape') // deselect
+  await page.keyboard.press('Escape') // minimize
+  await expect.poll(async () => (await canvasEl(page).boundingBox())?.height).toBeLessThan(500)
+
+  const small = (await canvasEl(page).boundingBox())!
+  const rect = (await shapes(page, 'rect').boundingBox())!
+  expect(rect.x).toBeGreaterThanOrEqual(small.x)
+  expect(rect.y).toBeGreaterThanOrEqual(small.y)
+  expect(rect.x + rect.width).toBeLessThanOrEqual(small.x + small.width)
+  expect(rect.y + rect.height).toBeLessThanOrEqual(small.y + small.height)
+  // centered horizontally and vertically
+  expect(Math.abs((rect.x + rect.width / 2) - (small.x + small.width / 2))).toBeLessThan(4)
+  expect(Math.abs((rect.y + rect.height / 2) - (small.y + small.height / 2))).toBeLessThan(4)
+})
