@@ -4,8 +4,8 @@ default:
     @just --list
 
 # Postgres + the Rust server on :8080, rebuilt and restarted on every change under server/
-up:
-    docker compose up --build
+dev:
+    docker compose -f docker-compose.yml up --build
 
 down:
     docker compose down
