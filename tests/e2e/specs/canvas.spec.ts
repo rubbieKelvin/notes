@@ -206,3 +206,18 @@ test('a canvas title shows top-left, syncs, and survives reload', async ({ page,
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Canvas title' })).toHaveValue('Cube net')
 })
+
+test('text tool stays in edit mode when clicking the canvas and commits typed text', async ({ page, user: _ }) => {
+  await openEditor(page)
+  const box = await addCanvas(page)
+  await page.mouse.move(box.x + 200, box.y + 200)
+  await page.getByRole('button', { name: 'Text' }).click()
+  await page.mouse.click(box.x + 150, box.y + 150)
+  const editable = canvasEl(page).locator('[contenteditable=plaintext-only]')
+  await expect(editable).toBeVisible()
+  await expect(editable).toBeFocused()
+  await page.keyboard.type('Hello canvas')
+  await page.keyboard.press('Escape')
+  await expect(shapes(page, 'text')).toHaveCount(1)
+  await expect(shapes(page, 'text')).toContainText('Hello canvas')
+})

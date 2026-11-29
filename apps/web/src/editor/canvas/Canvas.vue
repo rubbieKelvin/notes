@@ -163,7 +163,7 @@ function onPointerDown(e: PointerEvent) {
   else if (props.readOnly) gesture = panGesture(ctx, e) // viewers can look around, not change anything
   else if (handle) gesture = transform(ctx, p, handle)
   else gesture = begin(tool.value, ctx, p, e)
-  if (!gesture) return
+  if (!gesture) { if (editingId.value) e.preventDefault(); return }
   activePointer = e.pointerId
   try { root.value!.setPointerCapture(e.pointerId) } catch { /* synthetic or already-released pointer */ }
   e.preventDefault()
