@@ -8,6 +8,7 @@ import { toSvg, rasterize } from './export'
 import { center, intersects, pageBounds, union } from './geometry'
 import Minimap from './Minimap.vue'
 import ShapeView from './ShapeView.vue'
+import ShiftPalette from './ShiftPalette.vue'
 import { createStore, newId, QUIET, type ShapeMap } from './store'
 import Toolbar from './Toolbar.vue'
 import { begin, createText, pan as panGesture, selectionBounds, topHit, transform, type Ctx, type Gesture } from './tools'
@@ -146,6 +147,8 @@ const hovering = ref(false)
 const focused = ref(false)
 let lastPointer = 'mouse'
 const menuOpen = ref(false)
+const pointer = reactive({ x: 0, y: 0, inside: false })
+const shiftMenu = ref<Pt | null>(null)
 const showToolbar = computed(() => props.expanded || hovering.value || focused.value || menuOpen.value)
 
 function startPinch() {
@@ -153,9 +156,18 @@ function startPinch() {
   pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, cam: { ...cam } }
 }
 
+function trackPointer(e: PointerEvent) {
+  const r = root.value!.getBoundingClientRect()
+  pointer.x = e.clientX - r.left
+  pointer.y = e.clientY - r.top
+  pointer.inside = true
+}
+
 function onPointerDown(e: PointerEvent) {
   lastPointer = e.pointerType
   if ((e.target as Element).closest('[data-chrome]')) return // toolbar, minimap
+  shiftMenu.value = null
+  trackPointer(e)
   if (!(e.target as Element).closest('[contenteditable=plaintext-only]')) root.value!.focus({ preventScroll: true }) // not while typing in a text shape
   if (e.pointerType === 'pen') penSeen = true
   if (e.pointerType === 'touch') {
@@ -178,6 +190,7 @@ function onPointerDown(e: PointerEvent) {
 }
 
 function onPointerMove(e: PointerEvent) {
+  trackPointer(e)
   if (e.pointerType !== 'touch' || !penSeen) shareCursor(toPage(e.clientX, e.clientY))
   if (touches.has(e.pointerId)) {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -294,6 +307,16 @@ function duplicate(list: Shape[], offset: Pt) {
 
 function onKeyDown(e: KeyboardEvent) {
   if (editingId.value || (e.target as HTMLElement).isContentEditable) return
+  if (e.key === 'Shift') {
+    if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !props.readOnly && !props.pure && !gesture && pointer.inside) {
+      shiftMenu.value = {
+        x: Math.max(8, Math.min(pointer.x - 120, size.w - 248)),
+        y: Math.max(8, Math.min(pointer.y + 12, size.h - 175)),
+      }
+    }
+    return
+  }
+  shiftMenu.value = null
   const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase()
   const nudge = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k]
   if (mod && e.shiftKey && k === 'e') emit('toggleExpand')
@@ -330,7 +353,10 @@ function onKeyDown(e: KeyboardEvent) {
   e.preventDefault()
   e.stopPropagation()
 }
-const onKeyUp = (e: KeyboardEvent) => { if (e.key === ' ') spaceDown.value = false }
+const onKeyUp = (e: KeyboardEvent) => {
+  if (e.key === ' ') spaceDown.value = false
+  if (e.key === 'Shift') shiftMenu.value = null
+}
 
 // ── clipboard, drop, images ──
 const CLIP = 'opennotes/canvas'
@@ -474,8 +500,8 @@ defineExpose({
     ref="root" tabindex="0" data-canvas class="relative h-full w-full touch-none overflow-hidden bg-background outline-none select-none"
     :style="{ cursor }" aria-label="Canvas" role="application"
     @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerCancel"
-    @pointerenter="hovering = true" @pointerleave="hovering = false; shareCursor(null)"
-    @focusin="focused = lastPointer !== 'mouse' || root!.matches(':focus-visible')" @focusout="focused = root?.contains($event.relatedTarget as Node) ?? false" @dblclick="onDoubleClick" @keydown="onKeyDown" @keyup="onKeyUp"
+    @pointerenter="hovering = true; pointer.inside = true" @pointerleave="hovering = false; pointer.inside = false; shareCursor(null)"
+    @focusin="focused = lastPointer !== 'mouse' || root!.matches(':focus-visible')" @focusout="if (!root?.contains($event.relatedTarget as Node)) { focused = false; shiftMenu = null }" @dblclick="onDoubleClick" @keydown="onKeyDown" @keyup="onKeyUp"
     @copy="onCopy" @cut="onCopy($event, true)" @paste="onPaste" @dragover.prevent @drop="onDrop"
   >
     <svg class="absolute inset-0 h-full w-full">
@@ -518,6 +544,11 @@ defineExpose({
         @image="fileInput?.click()" @undo="store.undo.undo()" @redo="store.undo.redo()"
       />
     </div>
+    <ShiftPalette
+      v-if="shiftMenu && !pure && !readOnly" :x="shiftMenu.x" :y="shiftMenu.y" :tool="tool" :style="style"
+      @tool="tool = $event" @color="setStyle('color', $event)" @size="setStyle('size', $event)"
+      @fill="setStyle('fill', $event)" @font-family="setStyle('fontFamily', $event)" @font-size="setStyle('fontSize', $event)"
+    />
     <div v-if="expanded && !pure" data-chrome class="absolute right-3 bottom-3">
       <Minimap :sorted="store.sorted.value" :shapes="store.shapes.value" :content="contentBounds()" :viewport="viewport" @center="centerOn" />
     </div>

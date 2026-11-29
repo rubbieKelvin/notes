@@ -231,3 +231,24 @@ test('text tool stays in edit mode when clicking the canvas and commits typed te
   await expect(styled).toHaveCSS('font-size', '28px')
   await expect(styled).toHaveCSS('font-weight', '700')
 })
+
+test('holding Shift shows a quick style palette at the cursor and hides on release', async ({ page, user: _ }) => {
+  await openEditor(page)
+  const box = await addCanvas(page)
+  await page.mouse.click(box.x + 120, box.y + 120)
+  await page.mouse.move(box.x + 220, box.y + 160)
+  await page.keyboard.down('Shift')
+
+  const palette = page.getByRole('dialog', { name: 'Quick style palette' })
+  await expect(palette).toBeVisible()
+  await palette.getByRole('button', { name: 'Blue' }).click()
+  await palette.getByRole('button', { name: 'Thick' }).click()
+  await palette.getByRole('button', { name: 'Rectangle' }).click()
+  await page.keyboard.up('Shift')
+  await expect(palette).toBeHidden()
+
+  await drag(page, { x: box.x + 80, y: box.y + 80 }, { x: box.x + 180, y: box.y + 150 })
+  await expect(shapes(page, 'rect')).toHaveCount(1)
+  await expect(shapes(page, 'rect').locator('rect')).toHaveAttribute('stroke', '#2563eb')
+  await expect(shapes(page, 'rect').locator('rect')).toHaveAttribute('stroke-width', '10')
+})
