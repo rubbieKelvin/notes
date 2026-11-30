@@ -2,7 +2,6 @@ mod ai;
 mod auth;
 mod comments;
 mod crypto;
-mod db;
 mod docs;
 mod email;
 mod events;
@@ -15,6 +14,8 @@ mod sync;
 mod text;
 mod thumbnail;
 mod tokens;
+
+use opennotes_db as db;
 
 use axum::Json;
 use axum::extract::{Request, State};
@@ -159,7 +160,10 @@ fn with_web(router: Router, state: AppState) -> Router {
     };
     let index = std::path::Path::new(&dir).join("index.html");
     return router
-        .route("/public/{handle}/{id}", get(share::public_page).with_state(state))
+        .route(
+            "/public/{handle}/{id}",
+            get(share::public_page).with_state(state),
+        )
         .fallback_service(ServeDir::new(&dir).fallback(ServeFile::new(index)));
 }
 

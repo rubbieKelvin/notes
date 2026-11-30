@@ -1,0 +1,31 @@
+[package]
+name = "opennotes-api"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+opennotes-db = { path = "../opennotes-db" }
+
+aes-gcm = { workspace = true }
+anyhow = { workspace = true }
+axum = { workspace = true }
+axum-extra = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+futures-util = { workspace = true }
+minijinja = { workspace = true }
+object_store = { workspace = true }
+rand = { workspace = true }
+reqwest = { workspace = true }
+rmcp = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true }
+tower-http = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+uuid = { workspace = true }
+yrs = { workspace = true }

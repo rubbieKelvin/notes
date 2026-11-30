@@ -5,21 +5,18 @@ WORKDIR /app
 ENV BIND=0.0.0.0:8080
 EXPOSE 8080
 # migrations are embedded at compile time (sqlx::migrate!), so they count as source too
-CMD ["watchexec", "--restart", "--watch", "src", "--watch", "migrations", "--watch", "Cargo.toml", "--exts", "rs,toml,sql", "--", "cargo", "run", "--bin", "server"]
+CMD ["watchexec", "--restart", "--watch", "crates", "--watch", "Cargo.toml", "--exts", "rs,toml,sql", "--", "cargo", "run", "--bin", "opennotes-api"]
 
 FROM rust:1-bookworm AS build
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
-COPY src src
-COPY migrations migrations
-# email templates are embedded at compile time (include_str!)
-COPY templates templates
+COPY crates crates
 RUN cargo build --release --locked
 
 # Production (default target): `docker build server`
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY --from=build /app/target/release/server /usr/local/bin/opennotes-server
+COPY --from=build /app/target/release/opennotes-api /usr/local/bin/opennotes-server
 COPY --from=build /app/target/release/opennotes /usr/local/bin/opennotes
 # uploads; mount a volume here
 RUN mkdir -p /data/files && chown nobody /data/files

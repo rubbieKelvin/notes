@@ -13,15 +13,12 @@ RUN pnpm --filter @opennotes/web build
 FROM rust:1-bookworm AS server
 WORKDIR /app
 COPY server/Cargo.toml server/Cargo.lock ./
-COPY server/src src
-# migrations and email templates are embedded at compile time
-COPY server/migrations migrations
-COPY server/templates templates
+COPY server/crates crates
 RUN cargo build --release --locked
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY --from=server /app/target/release/server /usr/local/bin/opennotes-server
+COPY --from=server /app/target/release/opennotes-api /usr/local/bin/opennotes-server
 COPY --from=server /app/target/release/opennotes /usr/local/bin/opennotes
 COPY --from=web /repo/apps/web/dist /srv/web
 # uploads when STORAGE_DRIVER=fs; mount a volume here

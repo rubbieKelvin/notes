@@ -1,0 +1,9 @@
+[package]
+name = "opennotes-db"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }

@@ -21,7 +21,7 @@ pub async fn connect(database_url: &str) -> Result<PgPool, Error> {
     return Ok(pool);
 }
 
-/// Applies all pending migrations from `crates/jp-db/migrations`.
+/// Applies all pending migrations from `crates/opennotes-db/migrations`.
 pub async fn migrate(pool: &PgPool) -> Result<(), Error> {
     sqlx::migrate!("./migrations").run(pool).await?;
     return Ok(());

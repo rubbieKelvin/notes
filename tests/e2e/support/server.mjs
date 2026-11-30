@@ -37,7 +37,7 @@ if (!dbUrl) {
 rmSync(mailDir, { recursive: true, force: true })
 mkdirSync(mailDir, { recursive: true })
 
-const server = spawn('cargo', ['run', '--quiet', '--manifest-path', join(repo, 'server/Cargo.toml'), '--bin', 'server'], {
+const server = spawn('cargo', ['run', '--quiet', '--manifest-path', join(repo, 'server/Cargo.toml'), '--bin', 'opennotes-api'], {
   stdio: ['inherit', 'pipe', 'inherit'],
   env: {
     ...process.env,
