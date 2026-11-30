@@ -69,7 +69,7 @@ const editor = useTabEditor(activeTab, (field) => ({
   editable: !readOnly,
   editorProps: { attributes: { class: 'prose prose-stone max-w-none' } },
   extensions: noteExtensions({
-    ydoc, provider, docId: props.doc.id, readOnly, field, editor: () => editor.value,
+    ydoc, provider, docId: props.doc.id, readOnly, me: props.me, field, editor: () => editor.value,
     notes: () => props.docs.filter((d) => d.id !== props.doc.id),
   }),
 }))

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Download, Maximize2, Minimize2, Sigma, Sparkles, Trash2 } from '@lucide/vue'
+import { ChevronRight, Download, Maximize2, Minimize2, Sigma, Sparkles, Trash2 } from '@lucide/vue'
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
 import { nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import * as Y from 'yjs'
-import { api, errorText } from '../api'
+import { api, displayName, errorText } from '../api'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { confirmDialog } from '../ui/feedback'
@@ -18,6 +18,10 @@ const props = defineProps(nodeViewProps)
 const opts = props.extension.options as CanvasBlockOptions
 const ydoc = opts.ydoc!
 const root = canvasesOf(ydoc)
+const docMeta = ydoc.getMap<string>('meta')
+const noteTitle = ref(docMeta.get('title') || 'Untitled')
+const onMeta = () => { noteTitle.value = docMeta.get('title') || 'Untitled' }
+docMeta.observe(onMeta)
 
 const canvas = ref<InstanceType<typeof Canvas>>()
 const map = shallowRef<ShapeMap | null>(null)
@@ -138,6 +142,7 @@ async function remove() {
 
 onBeforeUnmount(() => {
   root.unobserve(onRoot)
+  docMeta.unobserve(onMeta)
   if (expanded.value) document.body.style.overflow = ''
 })
 </script>
@@ -150,7 +155,31 @@ onBeforeUnmount(() => {
     :style="{ viewTransitionName: vtName }"
   >
     <div class="relative w-full" :class="expanded ? 'h-full' : 'h-96 overflow-hidden rounded-md border'">
+      <div
+        v-if="expanded"
+        class="absolute top-3 left-3 z-10 flex max-w-[40%] items-center gap-1 rounded-full bg-background/85 p-0.5 pr-2 text-sm backdrop-blur"
+      >
+        <span
+          v-if="opts.me"
+          class="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-medium uppercase text-primary"
+          :title="displayName(opts.me)"
+        >{{ displayName(opts.me)[0] }}</span>
+        <button
+          type="button"
+          class="max-w-44 truncate rounded-full px-2 py-0.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+          :title="`Back to ${noteTitle}`"
+          @click="setExpanded(false)"
+        >{{ noteTitle }}</button>
+        <ChevronRight class="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden="true" />
+        <input
+          :value="node.attrs.title" :placeholder="opts.readOnly ? '' : 'Untitled canvas'" :readonly="opts.readOnly" aria-label="Canvas title" maxlength="120"
+          class="min-w-20 rounded bg-transparent px-1 text-sm font-medium outline-none [field-sizing:content] placeholder:text-muted-foreground/70 hover:bg-accent/60 focus:bg-background focus:ring-2 focus:ring-ring/40"
+          @input="updateAttributes({ title: ($event.target as HTMLInputElement).value })"
+          @keydown.enter.prevent="($event.target as HTMLInputElement).blur()" @keydown.escape.prevent="($event.target as HTMLInputElement).blur()"
+        />
+      </div>
       <input
+        v-else
         :value="node.attrs.title" :placeholder="opts.readOnly ? '' : 'Untitled canvas'" :readonly="opts.readOnly" aria-label="Canvas title" maxlength="120"
         class="absolute top-2 left-3 z-10 max-w-[60%] min-w-28 rounded bg-transparent px-1 text-sm font-medium outline-none [field-sizing:content] placeholder:text-muted-foreground/70 hover:bg-accent/60 focus:bg-background focus:ring-2 focus:ring-ring/40"
         @input="updateAttributes({ title: ($event.target as HTMLInputElement).value })"

@@ -1,6 +1,7 @@
 import { Node, VueNodeViewRenderer, mergeAttributes } from '@tiptap/vue-3'
 import type { WebsocketProvider } from 'y-websocket'
 import * as Y from 'yjs'
+import type { Me } from '../api'
 import CanvasBlockView from './CanvasBlockView.vue'
 import { canvasesOf } from './canvas/store'
 
@@ -11,7 +12,7 @@ declare module '@tiptap/core' {
 }
 
 /** readOnly: a viewer or the public page. Nothing is written to the doc; the canvas only pans, zooms and exports. */
-export type CanvasBlockOptions = { ydoc: Y.Doc | null; provider: WebsocketProvider | null; docId: string; readOnly: boolean }
+export type CanvasBlockOptions = { ydoc: Y.Doc | null; provider: WebsocketProvider | null; docId: string; readOnly: boolean; me?: Me }
 
 // FR-2.4: shapes live in the same Y.Doc (`canvases[canvasId]`), so prose and diagrams stay one document
 // while each shape syncs and merges on its own.
@@ -19,7 +20,7 @@ export const CanvasBlock = Node.create<CanvasBlockOptions>({
   name: 'canvasBlock',
   group: 'block',
   atom: true,
-  addOptions: () => ({ ydoc: null, provider: null, docId: '', readOnly: false }),
+  addOptions: () => ({ ydoc: null, provider: null, docId: '', readOnly: false, me: undefined }),
   addAttributes() {
     return {
       canvasId: {

@@ -1,4 +1,4 @@
-import { answerPrompt, expect, mockRequests, openEditor, slash, test, typeInEditor, useMockProvider, type Page } from '../support/fixtures'
+import { answerPrompt, expect, mockRequests, openEditor, setNoteDetails, slash, test, typeInEditor, useMockProvider, type Page } from '../support/fixtures'
 
 const canvasEl = (page: Page) => page.locator('[data-canvas]')
 /** Shapes on the canvas itself (not the minimap or someone's in-progress draft). */
@@ -278,4 +278,19 @@ test('minimizing and expanding centers and fits all canvas content', async ({ pa
   // centered horizontally and vertically
   expect(Math.abs((rect.x + rect.width / 2) - (small.x + small.width / 2))).toBeLessThan(4)
   expect(Math.abs((rect.y + rect.height / 2) - (small.y + small.height / 2))).toBeLessThan(4)
+})
+
+test('expanded canvas shows avatar and note title breadcrumb, and clicking note title collapses it', async ({ page, user: _ }) => {
+  await openEditor(page)
+  await setNoteDetails(page, 'Box Geometry')
+  await addCanvas(page)
+  await page.getByRole('textbox', { name: 'Canvas title' }).fill('Net sketch')
+  await page.getByRole('button', { name: 'Expand' }).click()
+  await expect.poll(async () => (await canvasEl(page).boundingBox())?.height).toBe(900)
+
+  const noteBtn = page.getByRole('button', { name: 'Box Geometry' })
+  await expect(noteBtn).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Canvas title' })).toHaveValue('Net sketch')
+  await noteBtn.click()
+  await expect.poll(async () => (await canvasEl(page).boundingBox())?.height).toBeLessThan(500)
 })
