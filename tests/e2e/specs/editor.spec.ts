@@ -232,3 +232,17 @@ test('pasting a recognizable link like YouTube turns into an embed', async ({ pa
   await expect(card).toHaveAttribute('data-mode', 'embed')
   await expect(card.locator('iframe')).toHaveAttribute('src', /youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/)
 })
+
+test('code block has language selection and highlights syntax', async ({ page, user: _ }) => {
+  await openEditor(page)
+  await page.locator('.ProseMirror').click()
+  await slash(page, 'code')
+  await page.keyboard.type('const x: number = 42')
+  const block = page.locator('[data-type=code-block]')
+  const langBtn = block.getByRole('button', { name: 'Code language' })
+  await expect(langBtn).toHaveText('Plain text')
+  await langBtn.click()
+  await page.getByRole('menuitem', { name: 'TypeScript' }).click()
+  await expect(langBtn).toHaveText('TypeScript')
+  await expect(block.locator('code')).toHaveClass(/language-typescript/)
+})
