@@ -127,14 +127,34 @@ fn key(id: Uuid) -> Key {
 }
 
 /// STORAGE_DRIVER=s3 reads the bucket and credentials from AWS_BUCKET, AWS_REGION, AWS_ACCESS_KEY_ID,
-/// AWS_SECRET_ACCESS_KEY, and AWS_ENDPOINT for S3-compatible services (R2, MinIO, …). Otherwise files go in FILES_DIR.
+/// AWS_SECRET_ACCESS_KEY, and AWS_ENDPOINT (or AWS_ENDPOINT_URL) for S3-compatible services (R2, MinIO, …).
+/// Otherwise files go in FILES_DIR.
 pub fn store_from_env(env: fn(&str) -> Option<String>) -> Arc<dyn ObjectStore> {
     match env("STORAGE_DRIVER").as_deref() {
-        Some("s3") => Arc::new(
-            AmazonS3Builder::from_env()
-                .build()
-                .expect("STORAGE_DRIVER=s3 needs AWS_BUCKET and credentials"),
-        ),
+        Some("s3") => {
+            let mut b = AmazonS3Builder::from_env();
+            let endpoint = env("AWS_ENDPOINT")
+                .or_else(|| env("AWS_ENDPOINT_URL"))
+                .or_else(|| env("S3_ENDPOINT"));
+            if env("AWS_ENDPOINT").is_none() {
+                if let Some(ep) = &endpoint {
+                    b = b.with_endpoint(ep);
+                }
+            }
+            if env("AWS_REGION").as_deref() == Some("auto") && endpoint.is_none() {
+                panic!("STORAGE_DRIVER=s3 with AWS_REGION=auto requires AWS_ENDPOINT or AWS_ENDPOINT_URL");
+            }
+            tracing::info!(
+                bucket = env("AWS_BUCKET").unwrap_or_default(),
+                region = env("AWS_REGION").unwrap_or_default(),
+                endpoint = endpoint.as_deref().unwrap_or("amazonaws.com"),
+                "configured S3 object storage"
+            );
+            Arc::new(
+                b.build()
+                    .expect("STORAGE_DRIVER=s3 needs AWS_BUCKET and credentials"),
+            )
+        }
         None | Some("fs") => {
             let dir = env("FILES_DIR").unwrap_or_else(|| "data/files".into());
             std::fs::create_dir_all(&dir).expect("cannot create FILES_DIR");
