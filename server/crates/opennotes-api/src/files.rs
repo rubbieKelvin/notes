@@ -245,21 +245,21 @@ pub async fn upload(
     }
 
     let id = Uuid::new_v4();
-    // A multipart upload: parts go out as they fill, and nothing is visible under the key until it finishes.
-    let mut out = WriteMultipart::new_with_chunk_size(
-        s.store.put_multipart(&key(id)).await.map_err(store_err)?,
-        (8 * MB) as usize,
-    );
     let mut stream = body.into_data_stream();
+    // A multipart upload: parts go out as they fill, and nothing is visible under the key until it finishes.
+    let upload = match s.store.put_multipart(&key(id)).await {
+        Ok(u) => u,
+        Err(e) => {
+            drain_body(&mut stream, declared).await;
+            return Err(store_err(e));
+        }
+    };
+    let mut out = WriteMultipart::new_with_chunk_size(upload, (8 * MB) as usize);
     let (mime, size) = match receive(&mut stream, &mut out, room, full).await {
         Ok(v) => v,
         Err(e) => {
             let _ = out.abort().await;
-            // Read the rest before answering: a reply mid-upload reaches many clients and proxies as a dropped
-            // connection, not as the error. Bounded by what the client said it would send.
-            if declared.is_some_and(|n| n <= 2 * 100 * MB) {
-                while let Some(Ok(_)) = stream.next().await {}
-            }
+            drain_body(&mut stream, declared).await;
             return Err(e);
         }
     };
@@ -270,6 +270,14 @@ pub async fn upload(
             remove(&s, &[id]).await;
             Err(e)
         }
+    }
+}
+
+/// Read the rest before answering: a reply mid-upload reaches many clients and proxies as a dropped
+/// connection, not as the error. Bounded by what the client said it would send.
+async fn drain_body(stream: &mut axum::body::BodyDataStream, declared: Option<u64>) {
+    if declared.is_some_and(|n| n <= 2 * 100 * MB) {
+        while let Some(Ok(_)) = stream.next().await {}
     }
 }
 

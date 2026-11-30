@@ -45,6 +45,7 @@ export function uploadFile(file: File, o: { doc?: string; onProgress?: (fraction
     xhr.upload.onprogress = (e) => e.lengthComputable && o.onProgress?.(e.loaded / e.total)
     xhr.onload = () => (xhr.status === 201 ? resolve(JSON.parse(xhr.responseText)) : reject(new ApiError(xhr.status, xhr.responseText || xhr.statusText)))
     xhr.onerror = () => reject(new ApiError(0, `Couldn't upload ${file.name}: the connection dropped`))
+    xhr.onabort = () => reject(new ApiError(0, `Upload of ${file.name} was aborted`))
     xhr.send(file)
   })
 }
