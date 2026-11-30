@@ -16,6 +16,7 @@ import { AiSource } from './AiSource'
 import { Callout, Checklist, ChecklistItem, Clip, Mermaid, Runbook } from './Blocks'
 import { CanvasBlock } from './CanvasBlock'
 import { FileBlock } from './FileBlock'
+import { LinkCard } from './LinkCard'
 import { NoteRef } from './NoteRef'
 import { SlashCommand } from './SlashCommand'
 
@@ -43,6 +44,7 @@ export function noteExtensions(o: { ydoc: Y.Doc; provider: WebsocketProvider | n
     // raw: Yjs compares types by identity, a Vue proxy breaks that
     CanvasBlock.configure({ ydoc: markRaw(o.ydoc), provider: o.provider && markRaw(o.provider), docId: o.docId, readOnly: o.readOnly }),
     FileBlock.configure({ docId: o.docId, readOnly: o.readOnly }),
+    LinkCard,
     NoteRef.configure({ notes: o.notes ?? (() => []) }),
     AiMargin,
     AiSource,

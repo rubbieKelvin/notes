@@ -8,6 +8,7 @@ mod email;
 mod events;
 mod files;
 mod inbox;
+mod links;
 mod mcp;
 mod share;
 mod sync;
@@ -131,6 +132,7 @@ pub fn app(state: AppState) -> Router {
         .route("/v1/public/{handle}/{id}/thumbnail", get(share::thumbnail))
         .route("/v1/sync/{id}", get(sync::connect))
         .route("/v1/notes/ingest", post(inbox::ingest))
+        .route("/v1/links/preview", get(links::preview))
         .route("/v1/inbox", get(inbox::list))
         .route("/v1/inbox/{id}/{action}", post(inbox::resolve))
         .route("/v1/events", post(events::post))

@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, Braces, FileText, Link2, Film, Image, Music, Paperclip, Heading1, Heading2, Heading3, Lightbulb, List, ListChecks, ListOrdered, Minus, PenTool,
+  BadgeCheck, Bookmark, Braces, FileText, Globe, Link2, Film, Image, Music, Paperclip, Heading1, Heading2, Heading3, Lightbulb, List, ListChecks, ListOrdered, Minus, PenTool,
   Quote, Radical, Scale, Sigma, SquarePlay, SquareTerminal, Table, Workflow, type LucideIcon,
 } from '@lucide/vue'
 import { Extension, type Editor, type Range } from '@tiptap/core'
@@ -8,6 +8,7 @@ import { VueRenderer, type Editor as VueEditor } from '@tiptap/vue-3'
 import { markRaw } from 'vue'
 import { askLatex, promptDialog } from '../ui/feedback'
 import { parseClip } from './Blocks'
+import { deriveEmbed } from './links'
 import SlashMenu from './SlashMenu.vue'
 
 export type SlashItem = {
@@ -24,7 +25,21 @@ export const clipPrompt = (value = '') => promptDialog({
   validate: (v) => (parseClip(v) ? null : 'Use an http(s) link, a space, then a time like 14:22 or 14:22-15:08'),
 })
 
-/** Removes the typed "/query" first, so the prompt dialog's async gap doesn't leave it behind. */
+async function insertLinkCard(e: Editor, r: Range, preferEmbed: boolean) {
+  e.chain().focus().deleteRange(r).run()
+  const raw = await promptDialog({
+    title: preferEmbed ? 'Embed link' : 'Bookmark link',
+    label: 'URL',
+    value: '',
+    placeholder: 'https://…',
+    confirmLabel: 'Insert',
+    validate: (v) => (/^https?:\/\/\S+$/i.test(v.trim()) ? null : 'Use an http(s) URL'),
+  })
+  const url = raw?.trim()
+  if (!url) return void e.commands.focus()
+  const mode = preferEmbed && deriveEmbed(url) ? 'embed' : 'bookmark'
+  e.chain().focus().insertContent({ type: 'linkCard', attrs: { url, mode } }).run()
+}
 async function insertMath(e: Editor, r: Range, block: boolean) {
   e.chain().focus().deleteRange(r).run()
   const latex = await askLatex()
@@ -47,6 +62,8 @@ export const slashItems: SlashItem[] = ([
   { group: 'Basic', title: 'Divider', description: 'Separate sections', icon: Minus, keywords: ['hr', 'rule', 'line', '---'], run: (e, r) => e.chain().focus().deleteRange(r).setHorizontalRule().run() },
 
   { group: 'Basic', title: 'Link to note', description: 'Reference another note (or type [[)', icon: Link2, keywords: ['reference', 'mention', 'page', '[['], run: (e, r) => e.chain().focus().deleteRange(r).insertContent('[[').run() },
+  { group: 'Basic', title: 'Bookmark', description: 'Rich link card with preview', icon: Bookmark, keywords: ['link', 'url', 'card', 'website'], run: (e, r) => insertLinkCard(e, r, false) },
+  { group: 'Media & math', title: 'Embed', description: 'YouTube, Vimeo, Loom, Figma, CodePen…', icon: Globe, keywords: ['iframe', 'youtube', 'figma', 'loom', 'vimeo', 'spotify'], run: (e, r) => insertLinkCard(e, r, true) },
 
   { group: 'Thinking', title: 'Hypothesis', description: 'An idea you still need to test', icon: Lightbulb, keywords: ['callout', 'idea', 'guess'], run: (e, r) => e.chain().focus().deleteRange(r).wrapIn('callout', { kind: 'hypothesis' }).run() },
   { group: 'Thinking', title: 'Evidence', description: 'A verified fact', icon: BadgeCheck, keywords: ['fact', 'verified', 'callout', 'proof'], run: (e, r) => e.chain().focus().deleteRange(r).wrapIn('callout', { kind: 'fact' }).run() },

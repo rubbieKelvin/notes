@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bold, Code, Italic, Pencil, Sparkles, Strikethrough, Trash2 } from '@lucide/vue'
+import { Bold, Code, Italic, Link2, Pencil, Sparkles, Strikethrough, Trash2 } from '@lucide/vue'
 import { EditorContent } from '@tiptap/vue-3'
 import { BubbleMenu } from '@tiptap/vue-3/menus'
 import { TextSelection } from '@tiptap/pm/state'
@@ -22,7 +22,8 @@ import MarginWhispers from './editor/MarginWhispers.vue'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import BlockToolbar from './editor/BlockToolbar.vue'
-import { confirmDialog, toast } from './ui/feedback'
+import LinkHoverCard from './editor/LinkHoverCard.vue'
+import { confirmDialog, promptDialog, toast } from './ui/feedback'
 import ShareDialog from './ShareDialog.vue'
 import CommentsPanel from './CommentsPanel.vue'
 import { sheetReady } from './telemetry'
@@ -89,6 +90,22 @@ const marks = [
   { name: 'strike', icon: Strikethrough, key: '⌘⇧S' },
   { name: 'code', icon: Code, key: '⌘E' },
 ] as const
+
+async function toggleLink() {
+  const e = editor.value
+  if (!e) return
+  if (e.isActive('link')) return void e.chain().focus().unsetLink().run()
+  const url = await promptDialog({
+    title: 'Add link',
+    label: 'URL',
+    value: '',
+    placeholder: 'https://…',
+    confirmLabel: 'Link',
+    validate: (v) => (/^https?:\/\/\S+$/i.test(v.trim()) ? null : 'Use an http(s) URL'),
+  })
+  if (url?.trim()) e.chain().focus().setLink({ href: url.trim() }).run()
+  else e.commands.focus()
+}
 </script>
 
 <template>
@@ -123,12 +140,14 @@ const marks = [
             v-for="m in marks" :key="m.name" variant="ghost" size="icon-sm" :aria-label="m.name" :title="`${m.name} (${m.key})`" :aria-pressed="editor.isActive(m.name)"
             :class="editor.isActive(m.name) && 'bg-accent'" @click="editor.chain().focus().toggleMark(m.name).run()"
           ><component :is="m.icon" /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label="link" title="Link" :aria-pressed="editor.isActive('link')" :class="editor.isActive('link') && 'bg-accent'" @click="toggleLink"><Link2 /></Button>
           <Separator orientation="vertical" class="mx-0.5 h-5!" />
           <Button variant="ghost" size="sm" class="text-ai-500 hover:bg-ai-50 hover:text-ai-700" title="Add an AI margin note (⌘K)" @click="requestWhisper(editor)">
             <Sparkles />Ask AI
           </Button>
         </BubbleMenu>
         <BlockToolbar v-if="editor && column && !readOnly" :editor="editor" :column="column" />
+        <LinkHoverCard v-if="editor && column" :editor="editor" :column="column" :read-only="readOnly" />
         <EditorContent :editor="editor" />
         <MarginWhispers v-if="editor && column" :editor="editor" :column="column" />
       </div>

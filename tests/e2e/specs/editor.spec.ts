@@ -157,3 +157,61 @@ test('table block: insert via slash menu, edit cells, add/delete rows & columns,
   await toolbar.getByRole('button', { name: 'Delete table' }).click()
   await expect(table).toHaveCount(0)
 })
+
+test('links: bookmark, embed, plain text link, and hover card with title and thumbnail', async ({ page, user: _ }) => {
+  await page.route('**/v1/links/preview*', (route) => {
+    const url = new URL(route.request().url()).searchParams.get('url') ?? ''
+    if (url.includes('no-thumb')) {
+      return route.fulfill({ json: { url, title: 'No Thumb Page', description: '', image: '', siteName: 'example.com', icon: '' } })
+    }
+    return route.fulfill({
+      json: {
+        url,
+        title: 'Example Video',
+        description: 'A great walkthrough',
+        image: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="%232563eb"/></svg>',
+        siteName: 'YouTube',
+        icon: '',
+      },
+    })
+  })
+
+  await openEditor(page)
+  await page.locator('.ProseMirror').click()
+  await slash(page, 'bookmark')
+  await answerPrompt(page, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+
+  const card = page.locator('[data-type=link-card]')
+  await expect(card).toHaveAttribute('data-mode', 'bookmark')
+  await expect(card).toContainText('Example Video')
+
+  const toolbar = page.getByRole('toolbar', { name: 'Link actions' })
+  await expect(toolbar).toBeVisible()
+  await toolbar.getByRole('button', { name: 'Embed' }).click()
+  await expect(card).toHaveAttribute('data-mode', 'embed')
+  await expect(card.locator('iframe')).toHaveAttribute('src', /youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/)
+
+  await toolbar.getByRole('button', { name: 'Plain link' }).click()
+  await expect(card).toHaveCount(0)
+  const link = page.locator('.ProseMirror a[href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"]')
+  await expect(link).toHaveText('Example Video')
+
+  // Hovering a plain link with title + thumbnail shows the hover card
+  await link.hover()
+  const hoverCard = page.getByRole('dialog', { name: 'Link preview' })
+  await expect(hoverCard).toBeVisible()
+  await expect(hoverCard).toContainText('Example Video')
+  await hoverCard.getByRole('button', { name: 'Bookmark' }).click()
+  await expect(card).toHaveAttribute('data-mode', 'bookmark')
+
+  // Hovering a plain link without a thumbnail does not show the hover card
+  await page.locator('.ProseMirror').click()
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('no-thumb ')
+  await page.keyboard.press('Shift+Home')
+  await page.getByRole('button', { name: 'link', exact: true }).click()
+  await answerPrompt(page, 'https://example.com/no-thumb')
+  await page.locator('.ProseMirror a[href="https://example.com/no-thumb"]').hover()
+  await page.waitForTimeout(300)
+  await expect(hoverCard).toBeHidden()
+})

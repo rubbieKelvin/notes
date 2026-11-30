@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
   BadgeCheck, BetweenHorizontalEnd, BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart,
-  Columns2, Lightbulb, PanelTop, Pencil, Rows2, Scale, TableCellsMerge, TableCellsSplit, Trash2, Ungroup,
+  Bookmark, Columns2, Lightbulb, Link2, PanelTop, Pencil, Play, Rows2, Scale, TableCellsMerge, TableCellsSplit, Trash2, Ungroup,
 } from '@lucide/vue'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { NodeSelection } from '@tiptap/pm/state'
@@ -11,11 +11,12 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { parseClip } from './Blocks'
+import { deriveEmbed } from './links'
 import { clipPrompt } from './SlashCommand'
 
 /** Per-block actions for our note elements, pinned to the block the cursor is in. */
 const props = defineProps<{ editor: Editor; column: HTMLElement }>()
-const BLOCKS: Record<string, string> = { callout: 'Callout', aiSource: 'AI source', clip: 'Clip', runbook: 'Runbook', mermaid: 'Diagram', table: 'Table' }
+const BLOCKS: Record<string, string> = { callout: 'Callout', aiSource: 'AI source', clip: 'Clip', runbook: 'Runbook', mermaid: 'Diagram', table: 'Table', linkCard: 'Link' }
 const kinds = [
   { kind: 'hypothesis', label: 'Hypothesis', icon: Lightbulb },
   { kind: 'fact', label: 'Evidence', icon: BadgeCheck },
@@ -88,6 +89,19 @@ async function editClip() {
   if (clip) props.editor.view.dispatch(props.editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...clip }))
   props.editor.commands.focus()
 }
+function setLinkMode(mode: 'bookmark' | 'embed') {
+  const { pos } = block.value!
+  run(() => props.editor.view.dispatch(props.editor.state.tr.setNodeAttribute(pos, 'mode', mode)))
+}
+function toPlainLink() {
+  const { pos, node } = block.value!
+  const url = String(node.attrs.url || '')
+  const label = String(node.attrs.title || url)
+  run(() => props.editor.chain().deleteRange({ from: pos, to: pos + node.nodeSize }).insertContentAt(pos, {
+    type: 'paragraph',
+    content: [{ type: 'text', text: label, marks: [{ type: 'link', attrs: { href: url } }] }],
+  }).run())
+}
 </script>
 
 <template>
@@ -126,6 +140,21 @@ async function editClip() {
         <TooltipTrigger as-child><Button variant="ghost" size="icon-xs" aria-label="Edit clip" @click="editClip"><Pencil /></Button></TooltipTrigger>
         <TooltipContent>Edit link and time</TooltipContent>
       </Tooltip>
+      <template v-if="block.node.type.name === 'linkCard'">
+        <Tooltip>
+          <TooltipTrigger as-child><Button variant="ghost" size="icon-xs" aria-label="Plain link" @click="toPlainLink"><Link2 /></Button></TooltipTrigger>
+          <TooltipContent>Plain text link</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger as-child><Button variant="ghost" size="icon-xs" aria-label="Bookmark" :aria-pressed="block.node.attrs.mode !== 'embed'" :class="block.node.attrs.mode !== 'embed' && 'bg-accent'" @click="setLinkMode('bookmark')"><Bookmark /></Button></TooltipTrigger>
+          <TooltipContent>Bookmark</TooltipContent>
+        </Tooltip>
+        <Tooltip v-if="deriveEmbed(block.node.attrs.url)">
+          <TooltipTrigger as-child><Button variant="ghost" size="icon-xs" aria-label="Embed" :aria-pressed="block.node.attrs.mode === 'embed'" :class="block.node.attrs.mode === 'embed' && 'bg-accent'" @click="setLinkMode('embed')"><Play /></Button></TooltipTrigger>
+          <TooltipContent>Embed</TooltipContent>
+        </Tooltip>
+        <Separator orientation="vertical" class="mx-0.5 h-4!" />
+      </template>
       <Tooltip>
         <TooltipTrigger as-child><Button variant="ghost" size="icon-xs" class="hover:bg-destructive/10 hover:text-destructive" :aria-label="`Delete ${BLOCKS[block.node.type.name].toLowerCase()}`" @click="remove"><Trash2 /></Button></TooltipTrigger>
         <TooltipContent>Delete</TooltipContent>
