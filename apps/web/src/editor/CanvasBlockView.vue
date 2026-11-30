@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { ChevronRight, Download, Maximize2, Minimize2, Sigma, Sparkles, Trash2 } from '@lucide/vue'
+import { Check, ChevronRight, Copy, Download, Maximize2, Minimize2, Sigma, Sparkles, Trash2 } from '@lucide/vue'
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
 import { nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import * as Y from 'yjs'
 import { api, displayName, errorText } from '../api'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { confirmDialog } from '../ui/feedback'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { confirmDialog, toast } from '../ui/feedback'
 import type { CanvasBlockOptions } from './CanvasBlock'
 import Canvas from './canvas/Canvas.vue'
 import { download, toSvg } from './canvas/export'
@@ -134,6 +135,23 @@ async function exportAs(kind: 'png' | 'svg') {
   }
 }
 
+const copied = ref(false)
+async function copyPng() {
+  const c = canvas.value
+  if (!c) return
+  const list = c.selectedShapes().length ? c.selectedShapes() : c.all()
+  const img = await c.exportImage(list, { type: 'image/png' })
+  if (!img) return
+  try {
+    const blob = await (await fetch(img.url)).blob()
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+    copied.value = true
+    setTimeout(() => (copied.value = false), 1500)
+  } catch {
+    toast("Couldn't copy image to clipboard", 'error')
+  }
+}
+
 async function remove() {
   if (!(await confirmDialog({ title: 'Delete this canvas?', body: 'Its drawing goes with it. Undo (⌘Z) brings it back.', confirmLabel: 'Delete canvas', danger: true }))) return
   if (expanded.value) setExpanded(false)
@@ -192,31 +210,67 @@ onBeforeUnmount(() => {
       />
       <p v-else class="grid h-full place-items-center text-sm text-muted-foreground">Empty canvas</p>
     </div>
-    <div
-      v-if="!pure"
-      class="absolute z-[1000] flex gap-1"
-      :class="expanded ? 'left-1/2 top-3 -translate-x-1/2' : '-right-32 top-0 w-28 flex-col items-stretch'"
-    >
-      <Button variant="outline" size="xs" class="justify-start bg-background" :title="expanded ? 'Collapse (Esc)' : 'Expand (⌘⇧E)'" @click="setExpanded(!expanded)">
-        <Minimize2 v-if="expanded" /><Maximize2 v-else />{{ expanded ? 'Collapse' : 'Expand' }}
-      </Button>
-      <Button v-if="!opts.readOnly" variant="outline" size="xs" class="justify-start bg-background" title="Add a LaTeX equation" @click="canvas?.insertMath()"><Sigma />Math</Button>
-      <Button
-        v-if="!opts.readOnly" variant="outline" size="xs" class="justify-start bg-background text-ai-500 hover:text-ai-700" :disabled="!selectionCount || annotating"
-        :title="selectionCount ? 'Ask AI to annotate the selected drawing' : 'Select or lasso (⌥-drag) part of the drawing first'"
-        @click="annotate"
-      ><Sparkles />{{ annotating ? 'Annotating…' : 'AI Annotate' }}</Button>
-      <DropdownMenu :modal="false">
-        <DropdownMenuTrigger as-child>
-          <Button variant="outline" size="xs" class="justify-start bg-background" :title="selectionCount ? 'Export the selection' : 'Export the whole canvas'"><Download />Export</Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" class="z-[1001]">
-          <DropdownMenuItem @select="exportAs('png')">PNG image</DropdownMenuItem>
-          <DropdownMenuItem @select="exportAs('svg')">SVG vector</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Button v-if="!opts.readOnly" variant="outline" size="xs" class="justify-start bg-background hover:bg-destructive/10 hover:text-destructive" title="Delete this canvas" @click="remove"><Trash2 />Delete</Button>
-      <p v-if="annotateError" role="alert" class="max-w-56 rounded-md border bg-background px-2 py-1 text-xs text-amber-700">{{ annotateError }}</p>
-    </div>
+    <TooltipProvider v-if="!pure" :delay-duration="300">
+      <div
+        class="absolute z-[1000] flex gap-1"
+        :class="expanded ? 'left-1/2 top-3 -translate-x-1/2' : '-right-10 top-0 flex-col'"
+      >
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button variant="outline" size="icon-sm" class="bg-background" :aria-label="expanded ? 'Collapse' : 'Expand'" @click="setExpanded(!expanded)">
+              <Minimize2 v-if="expanded" /><Maximize2 v-else />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent :side="expanded ? 'bottom' : 'right'">{{ expanded ? 'Collapse (Esc)' : 'Expand (⌘⇧E)' }}</TooltipContent>
+        </Tooltip>
+
+        <Tooltip v-if="!opts.readOnly">
+          <TooltipTrigger as-child>
+            <Button variant="outline" size="icon-sm" class="bg-background" aria-label="Math" @click="canvas?.insertMath()"><Sigma /></Button>
+          </TooltipTrigger>
+          <TooltipContent :side="expanded ? 'bottom' : 'right'">Add a LaTeX equation</TooltipContent>
+        </Tooltip>
+
+        <Tooltip v-if="!opts.readOnly">
+          <TooltipTrigger as-child>
+            <Button
+              variant="outline" size="icon-sm" class="bg-background text-ai-500 hover:text-ai-700"
+              :disabled="!selectionCount || annotating"
+              :aria-label="annotating ? 'Annotating…' : 'AI Annotate'"
+              @click="annotate"
+            ><Sparkles :class="annotating && 'animate-pulse'" /></Button>
+          </TooltipTrigger>
+          <TooltipContent :side="expanded ? 'bottom' : 'right'">{{ selectionCount ? 'Ask AI to annotate selection' : 'Select or lasso (⌥-drag) part of the drawing first' }}</TooltipContent>
+        </Tooltip>
+
+        <DropdownMenu :modal="false">
+          <DropdownMenuTrigger as-child>
+            <Button variant="outline" size="icon-sm" class="bg-background" aria-label="Export" :title="selectionCount ? 'Export selection' : 'Export canvas'"><Download /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" class="z-[1001]">
+            <DropdownMenuItem @select="exportAs('png')">PNG image</DropdownMenuItem>
+            <DropdownMenuItem @select="exportAs('svg')">SVG vector</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button variant="outline" size="icon-sm" class="bg-background" :aria-label="copied ? 'Copied PNG' : 'Copy PNG'" @click="copyPng">
+              <component :is="copied ? Check : Copy" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent :side="expanded ? 'bottom' : 'right'">{{ copied ? 'Copied!' : 'Copy as PNG' }}</TooltipContent>
+        </Tooltip>
+
+        <Tooltip v-if="!opts.readOnly">
+          <TooltipTrigger as-child>
+            <Button variant="outline" size="icon-sm" class="bg-background hover:bg-destructive/10 hover:text-destructive" aria-label="Delete" @click="remove"><Trash2 /></Button>
+          </TooltipTrigger>
+          <TooltipContent :side="expanded ? 'bottom' : 'right'">Delete canvas</TooltipContent>
+        </Tooltip>
+
+        <p v-if="annotateError" role="alert" class="max-w-56 rounded-md border bg-background px-2 py-1 text-xs text-amber-700">{{ annotateError }}</p>
+      </div>
+    </TooltipProvider>
   </NodeViewWrapper>
 </template>
