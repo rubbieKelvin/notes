@@ -215,3 +215,20 @@ test('links: bookmark, embed, plain text link, and hover card with title and thu
   await page.waitForTimeout(300)
   await expect(hoverCard).toBeHidden()
 })
+
+test('pasting a recognizable link like YouTube turns into an embed', async ({ page, user: _ }) => {
+  await page.route('**/v1/links/preview*', (route) => {
+    const url = new URL(route.request().url()).searchParams.get('url') ?? ''
+    return route.fulfill({ json: { url, title: 'Pasted Video', description: '', image: '', siteName: 'YouTube', icon: '' } })
+  })
+  await openEditor(page)
+  await page.locator('.ProseMirror').click()
+  await page.evaluate(() => {
+    const dt = new DataTransfer()
+    dt.setData('text/plain', 'https://youtu.be/dQw4w9WgXcQ')
+    document.querySelector('.ProseMirror')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+  })
+  const card = page.locator('[data-type=link-card]')
+  await expect(card).toHaveAttribute('data-mode', 'embed')
+  await expect(card.locator('iframe')).toHaveAttribute('src', /youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/)
+})
