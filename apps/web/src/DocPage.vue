@@ -265,7 +265,7 @@ async function toggleLink() {
 
   <main class="mx-auto max-w-[44rem] px-6 pt-28">
     <div ref="column" class="group/note relative">
-      <NoteTabs v-model="activeTab" :ydoc="ydoc" :tabs="tabs" :read-only="readOnly" />
+      <NoteTabs v-model="activeTab" :ydoc="ydoc" :tabs="tabs" :read-only="readOnly" sticky-top="top-14" />
       <!-- one editor per tab: everything bound to it remounts with it -->
       <div :key="activeTab">
         <BubbleMenu v-if="editor && !readOnly" :editor="editor" :should-show="onlyText" class="flex items-center gap-0.5 rounded-md border bg-popover p-0.5">

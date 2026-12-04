@@ -7,7 +7,7 @@ import { addTab, removeTab, renameTab, type Tab } from './editor/tabs'
 import { confirmDialog, promptDialog } from './ui/feedback'
 
 /** Tabs are pages of one note. Shown once a note has two; editors get a quiet "Add tab" before that. */
-const props = defineProps<{ ydoc: Y.Doc; tabs: Tab[]; readOnly: boolean }>()
+const props = defineProps<{ ydoc: Y.Doc; tabs: Tab[]; readOnly: boolean; stickyTop?: string }>()
 const active = defineModel<string>({ required: true })
 const label = (t: Tab, i: number) => t.title.trim() || (i === 0 ? 'Main' : 'Untitled')
 
@@ -26,7 +26,7 @@ async function remove(t: Tab, i: number) {
 </script>
 
 <template>
-  <nav v-if="tabs.length > 1" class="mb-6 flex items-center gap-1 overflow-x-auto border-b" aria-label="Note tabs">
+  <nav v-if="tabs.length > 1" class="sticky z-20 mb-6 flex items-center gap-1 overflow-x-auto border-b bg-background/95 backdrop-blur" :class="stickyTop ?? 'top-0'" aria-label="Note tabs">
     <div role="tablist" class="flex items-center gap-1">
       <div v-for="(t, i) in tabs" :key="t.id" class="group relative flex items-center">
         <button
