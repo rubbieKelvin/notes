@@ -43,10 +43,15 @@ async function insertLinkCard(e: Editor, r: Range, preferEmbed: boolean) {
 async function insertMath(e: Editor, r: Range, block: boolean) {
   e.chain().focus().deleteRange(r).run()
   const latex = await askLatex()
-  if (!latex) return void e.commands.focus()
-  if (!block) return void e.chain().focus().insertInlineMath({ latex }).run()
+  if (!latex) return void e.view.dom.focus({ preventScroll: true })
+  if (!block) {
+    e.chain().insertInlineMath({ latex }).run()
+    e.view.dom.focus({ preventScroll: true })
+    return
+  }
   // the new node ends up selected; step past it so typing doesn't replace it
-  if (e.chain().focus().insertBlockMath({ latex }).run()) e.commands.setTextSelection(e.state.selection.to + 1)
+  if (e.chain().insertBlockMath({ latex }).run()) e.commands.setTextSelection(e.state.selection.to + 1)
+  e.view.dom.focus({ preventScroll: true })
 }
 
 export const slashItems: SlashItem[] = ([

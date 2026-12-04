@@ -33,8 +33,13 @@ export function noteExtensions(o: { ydoc: Y.Doc; provider: WebsocketProvider | n
   const editMath = (kind: 'inline' | 'block') => async (node: PMNode, pos: number) => {
     if (o.readOnly) return
     const latex = await askLatex(node.attrs.latex)
-    const chain = o.editor()?.chain().setNodeSelection(pos)
-    if (latex) (kind === 'inline' ? chain?.updateInlineMath({ latex }) : chain?.updateBlockMath({ latex }))?.focus().run()
+    const ed = o.editor()
+    if (!ed) return
+    if (latex) {
+      const chain = ed.chain().setNodeSelection(pos)
+      ;(kind === 'inline' ? chain.updateInlineMath({ latex }) : chain.updateBlockMath({ latex })).run()
+    }
+    ed.view.dom.focus({ preventScroll: true })
   }
   return [
     StarterKit.configure({ codeBlock: false, undoRedo: false }), // Collaboration brings its own CRDT-aware undo

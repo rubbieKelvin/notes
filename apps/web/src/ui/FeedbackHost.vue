@@ -46,7 +46,7 @@ const onKey = (e: KeyboardEvent) => e.key === 'Enter' && (e.metaKey || e.ctrlKey
   </AlertDialog>
 
   <Dialog :open="!!prompt" @update:open="onOpen">
-    <DialogContent v-if="req && prompt">
+    <DialogContent v-if="req && prompt" @close-auto-focus.prevent>
       <form class="grid gap-4" @submit.prevent="submit">
         <DialogHeader>
           <DialogTitle>{{ req.title }}</DialogTitle>
