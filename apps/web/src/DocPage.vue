@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Baseline, Bold, Check, ChevronDown, Code, Italic, Link2, Pencil, Sparkles, Strikethrough, Trash2, X } from '@lucide/vue'
+import { Baseline, Bold, Check, ChevronDown, Code, Italic, Link2, Pencil, Search, Sparkles, Strikethrough, Trash2, X } from '@lucide/vue'
 import { EditorContent } from '@tiptap/vue-3'
 import { BubbleMenu } from '@tiptap/vue-3/menus'
 import { TextSelection } from '@tiptap/pm/state'
@@ -24,6 +24,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Separator } from '@/components/ui/separator'
 import { EDITOR_FONTS, NOTE_COLORS, type EditorFontId, type NoteColorId } from './editor/TextStyleMarks'
 import BlockToolbar from './editor/BlockToolbar.vue'
+import FindReplaceBar from './editor/FindReplaceBar.vue'
 import LinkHoverCard from './editor/LinkHoverCard.vue'
 import { confirmDialog, promptDialog, toast } from './ui/feedback'
 import ShareDialog from './ShareDialog.vue'
@@ -64,6 +65,20 @@ async function deletePage() {
 watchEffect(() => (document.title = `${title.value || 'Untitled'} · opennotes`))
 
 const column = ref<HTMLElement>()
+const findBar = ref<InstanceType<typeof FindReplaceBar>>()
+
+function onGlobalKey(e: KeyboardEvent) {
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey) return
+  const key = e.key.toLowerCase()
+  if (key === 'f' && !e.altKey) {
+    e.preventDefault()
+    findBar.value?.open()
+  } else if ((key === 'h' && !e.altKey) || (key === 'f' && e.altKey)) {
+    e.preventDefault()
+    findBar.value?.open({ replace: !readOnly })
+  }
+}
+window.addEventListener('keydown', onGlobalKey)
 
 const { tabs, active: activeTab } = useTabs(ydoc)
 const editor = useTabEditor(activeTab, (field) => ({
@@ -78,6 +93,7 @@ const editor = useTabEditor(activeTab, (field) => ({
 const sharedBy = computed(() => (owner ? '' : `${props.doc.owner_name} shared this · ${readOnly ? 'Can view' : 'Can edit'}`))
 
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onGlobalKey)
   provider.destroy()
   ydoc.destroy()
 })
@@ -153,6 +169,11 @@ async function toggleLink() {
       <span v-if="status === 'disconnected'" class="mr-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700" title="Edits are kept and sync when the connection returns">Offline</span>
     </div>
     <div class="flex items-center gap-2">
+      <Button
+        v-if="editor" variant="outline" size="icon-sm"
+        class="rounded-full bg-background/85 text-muted-foreground backdrop-blur"
+        aria-label="Find in note" title="Find in note (⌘F)" @click="findBar?.open()"
+      ><Search /></Button>
       <TagsPopover :doc="doc" :docs="docs" />
       <InboxPill v-if="editor && !readOnly" :key="activeTab" :editor="editor" />
       <CommentsPanel :doc-id="doc.id" />
@@ -261,6 +282,7 @@ async function toggleLink() {
           </Button>
         </BubbleMenu>
         <BlockToolbar v-if="editor && column && !readOnly" :editor="editor" :column="column" />
+        <FindReplaceBar v-if="editor" ref="findBar" :editor="editor" :read-only="readOnly" />
         <LinkHoverCard v-if="editor && column" :editor="editor" :column="column" :read-only="readOnly" />
         <EditorContent :editor="editor" />
         <MarginWhispers v-if="editor && column" :editor="editor" :column="column" />

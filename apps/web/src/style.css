@@ -171,6 +171,8 @@
 .ProseMirror a.note-ref::before { content: "↗ "; @apply text-xs opacity-60; }
 .ProseMirror a.note-ref.ProseMirror-selectednode { @apply ring-2 ring-primary/40; }
 .ProseMirror mark[data-text-highlight] { color: inherit; border-radius: 0.2em; padding: 0.05em 0.15em; }
+.search-match { @apply rounded-xs bg-amber-200/70 dark:bg-amber-500/30; }
+.search-match-active { @apply bg-amber-300 ring-2 ring-amber-500/60 dark:bg-amber-400/50 dark:ring-amber-400/70; }
 
 .ai-margin { @apply rounded-sm bg-ai-50 decoration-ai-300 underline decoration-dotted underline-offset-4 dark:bg-ai-700/25 dark:decoration-ai-500; }
 .ProseMirror div[data-type="ai-source"] { @apply my-4 border-l-2 border-ai-300 pl-4 text-stone-600 dark:border-ai-700 dark:text-stone-300; }

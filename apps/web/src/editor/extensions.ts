@@ -21,6 +21,7 @@ import CodeBlockView from './CodeBlockView.vue'
 import { FileBlock } from './FileBlock'
 import { LinkCard } from './LinkCard'
 import { NoteRef } from './NoteRef'
+import { SearchAndReplace } from './SearchAndReplace'
 import { SlashCommand } from './SlashCommand'
 import { FontFamily, TextColor, TextHighlight } from './TextStyleMarks'
 
@@ -64,6 +65,7 @@ export function noteExtensions(o: { ydoc: Y.Doc; provider: WebsocketProvider | n
     TextColor,
     TextHighlight,
     FontFamily,
+    SearchAndReplace,
     SlashCommand,
   ]
 }
