@@ -167,6 +167,7 @@
 .ProseMirror [data-hide-done="true"] ul[data-type="taskList"] > li[data-checked="true"] { @apply hidden; }
 .ProseMirror pre { @apply rounded-lg bg-stone-50 text-stone-800 border border-stone-200 dark:bg-stone-900 dark:text-stone-100 dark:border-stone-800; }
 .ProseMirror [data-type="inline-math"], .ProseMirror [data-type="block-math"] { @apply cursor-pointer; }
+.ProseMirror [data-type="block-math"] { @apply my-4 flex justify-center overflow-x-auto text-center; }
 .ProseMirror a.note-ref { @apply rounded-sm bg-primary/10 px-1 py-px text-primary no-underline decoration-primary/40 hover:underline; }
 .ProseMirror a.note-ref::before { content: "↗ "; @apply text-xs opacity-60; }
 .ProseMirror a.note-ref.ProseMirror-selectednode { @apply ring-2 ring-primary/40; }

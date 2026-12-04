@@ -12,8 +12,8 @@ import { markRaw } from 'vue'
 import type { WebsocketProvider } from 'y-websocket'
 import type * as Y from 'yjs'
 import type { Me } from '../api'
-import { askLatex } from '../ui/feedback'
 import { AiMargin } from './AiMargin'
+import { openMathPopover } from './mathPopover'
 import { AiSource } from './AiSource'
 import { Callout, Checklist, ChecklistItem, Clip, Mermaid, Runbook } from './Blocks'
 import { CanvasBlock } from './CanvasBlock'
@@ -31,16 +31,11 @@ export function noteExtensions(o: { ydoc: Y.Doc; provider: WebsocketProvider | n
   field?: string
   /** Notes the reader can open, for [[links]]. */
   notes?: () => { id: string; title: string }[] }) {
-  const editMath = (kind: 'inline' | 'block') => async (node: PMNode, pos: number) => {
+  const editMath = (kind: 'inline' | 'block') => (node: PMNode, pos: number) => {
     if (o.readOnly) return
-    const latex = await askLatex(node.attrs.latex)
     const ed = o.editor()
     if (!ed) return
-    if (latex) {
-      const chain = ed.chain().setNodeSelection(pos)
-      ;(kind === 'inline' ? chain.updateInlineMath({ latex }) : chain.updateBlockMath({ latex })).run()
-    }
-    ed.view.dom.focus({ preventScroll: true })
+    openMathPopover({ editor: ed, kind, pos, anchorPos: pos, initialLatex: String(node.attrs.latex ?? '') })
   }
   return [
     StarterKit.configure({ codeBlock: false, undoRedo: false }), // Collaboration brings its own CRDT-aware undo

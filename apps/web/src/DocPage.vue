@@ -26,6 +26,7 @@ import { EDITOR_FONTS, NOTE_COLORS, type EditorFontId, type NoteColorId } from '
 import BlockToolbar from './editor/BlockToolbar.vue'
 import FindReplaceBar from './editor/FindReplaceBar.vue'
 import LinkHoverCard from './editor/LinkHoverCard.vue'
+import MathPopover from './editor/MathPopover.vue'
 import { confirmDialog, promptDialog, toast } from './ui/feedback'
 import ShareDialog from './ShareDialog.vue'
 import CommentsPanel from './CommentsPanel.vue'
@@ -283,6 +284,7 @@ async function toggleLink() {
         </BubbleMenu>
         <BlockToolbar v-if="editor && column && !readOnly" :editor="editor" :column="column" />
         <FindReplaceBar v-if="editor" ref="findBar" :editor="editor" :read-only="readOnly" />
+        <MathPopover v-if="editor && column && !readOnly" :editor="editor" :column="column" />
         <LinkHoverCard v-if="editor && column" :editor="editor" :column="column" :read-only="readOnly" />
         <EditorContent :editor="editor" />
         <MarginWhispers v-if="editor && column" :editor="editor" :column="column" />

@@ -6,9 +6,10 @@ import { Extension, type Editor, type Range } from '@tiptap/core'
 import Suggestion, { exitSuggestion } from '@tiptap/suggestion'
 import { VueRenderer, type Editor as VueEditor } from '@tiptap/vue-3'
 import { markRaw } from 'vue'
-import { askLatex, promptDialog } from '../ui/feedback'
+import { promptDialog } from '../ui/feedback'
 import { parseClip } from './Blocks'
 import { deriveEmbed } from './links'
+import { openMathPopover } from './mathPopover'
 import SlashMenu from './SlashMenu.vue'
 
 export type SlashItem = {
@@ -40,18 +41,14 @@ async function insertLinkCard(e: Editor, r: Range, preferEmbed: boolean) {
   const mode = preferEmbed && deriveEmbed(url) ? 'embed' : 'bookmark'
   e.chain().focus().insertContent({ type: 'linkCard', attrs: { url, mode } }).run()
 }
-async function insertMath(e: Editor, r: Range, block: boolean) {
+function insertMath(e: Editor, r: Range, block: boolean) {
   e.chain().focus().deleteRange(r).run()
-  const latex = await askLatex()
-  if (!latex) return void e.view.dom.focus({ preventScroll: true })
-  if (!block) {
-    e.chain().insertInlineMath({ latex }).run()
-    e.view.dom.focus({ preventScroll: true })
-    return
-  }
-  // the new node ends up selected; step past it so typing doesn't replace it
-  if (e.chain().insertBlockMath({ latex }).run()) e.commands.setTextSelection(e.state.selection.to + 1)
-  e.view.dom.focus({ preventScroll: true })
+  openMathPopover({
+    editor: e,
+    kind: block ? 'block' : 'inline',
+    anchorPos: e.state.selection.from,
+    initialLatex: '',
+  })
 }
 
 export const slashItems: SlashItem[] = ([
