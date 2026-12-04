@@ -69,8 +69,8 @@ const roleLabel = (r: string) => ROLES.find((x) => x.id === r)?.label ?? r
 </script>
 
 <template>
-  <Button variant="outline" size="sm" class="rounded-full bg-background/85 backdrop-blur" :class="(shares.length || isPublic) ? 'text-foreground' : 'text-muted-foreground'" @click="open = true">
-    <Globe v-if="isPublic" /><Users v-else />Share
+  <Button variant="ghost" size="icon-sm" class="rounded-full" :class="(shares.length || isPublic) ? 'text-foreground' : 'text-muted-foreground'" aria-label="Share" title="Share" @click="open = true">
+    <Globe v-if="isPublic" /><Users v-else />
   </Button>
 
   <Dialog v-model:open="open">

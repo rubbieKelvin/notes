@@ -18,7 +18,7 @@ type Comment = {
 type Thread = { enabled: boolean; can_comment: boolean; can_react: boolean; guest: boolean; owner: boolean; emoji: string[]; comments: Comment[] }
 
 /** One discussion per note. Works signed in (any role) and on public pages, where guests comment with a name. */
-const props = defineProps<{ docId: string }>()
+const props = defineProps<{ docId: string; compact?: boolean }>()
 
 const open = ref(false)
 const data = ref<Thread>()
@@ -82,9 +82,11 @@ function onKey(e: KeyboardEvent) {
 
 <template>
   <Button
-    v-if="data && (data.enabled || data.owner)" variant="outline" size="sm" class="rounded-full bg-background/85 backdrop-blur"
-    :aria-expanded="open" aria-controls="comments-panel" @click="open = !open"
-  ><MessageSquare />Comments<span v-if="count" class="tabular-nums text-muted-foreground">{{ count }}</span></Button>
+    v-if="data && (data.enabled || data.owner)"
+    :variant="compact ? 'ghost' : 'outline'" size="sm"
+    :class="compact ? 'h-8 gap-1 rounded-full px-2 text-muted-foreground' : 'rounded-full bg-background/85 backdrop-blur'"
+    :aria-expanded="open" aria-controls="comments-panel" aria-label="Comments" title="Comments" @click="open = !open"
+  ><MessageSquare /><template v-if="!compact">Comments</template><span v-if="count" class="text-xs tabular-nums text-muted-foreground">{{ count }}</span></Button>
 
   <aside
     v-if="open && data" id="comments-panel" aria-label="Comments"

@@ -242,44 +242,50 @@ async function toggleLink() {
 
 <template>
   <header class="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-2 px-4 py-3 text-sm [&>*]:pointer-events-auto">
-    <div class="flex shrink-0 items-center gap-0.5 rounded-full bg-background/85 p-0.5 text-sm backdrop-blur">
+    <div class="flex shrink-0 items-center gap-0.5 rounded-full border bg-background/85 p-0.5 text-sm backdrop-blur">
       <UserMenu :me="me" />
       <NoteSwitcher :doc="doc" :docs="docs" :title="title" />
       <Button v-if="!readOnly" variant="ghost" size="icon-sm" class="rounded-full text-muted-foreground" aria-label="Edit title and description" title="Edit title and description" @click="details?.show()"><Pencil /></Button>
-      <span v-if="sharedBy" class="mx-1.5 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground" data-shared-badge>{{ sharedBy }}</span>
+      <span v-if="sharedBy" class="mx-1 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground" data-shared-badge>{{ sharedBy }}</span>
       <button
         v-if="!readOnly || status !== 'connected'"
         type="button"
-        class="mr-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors"
+        class="mr-1 grid place-items-center rounded-full px-1.5 py-1 text-[11px] font-medium transition-colors"
         :class="syncBadge.cls"
         :title="syncBadge.title"
+        :aria-label="syncBadge.label"
         data-sync-status
         @click="forceSave"
-      >{{ syncBadge.label }}</button>
+      >
+        <Check v-if="syncBadge.label === 'Saved'" class="size-3.5" />
+        <span v-else>{{ syncBadge.label }}</span>
+      </button>
     </div>
     <div v-if="initialSynced && tabs.length > 1" class="flex min-w-0 justify-center">
       <NoteTabs v-model="activeTab" :ydoc="ydoc" :tabs="tabs" :read-only="readOnly" mode="topbar" />
     </div>
     <div class="flex shrink-0 items-center gap-2">
-      <Button
-        v-if="editor" variant="outline" size="icon-sm"
-        class="rounded-full bg-background/85 text-muted-foreground backdrop-blur"
-        aria-label="Find in note" title="Find in note (⌘F)" @click="findBar?.open()"
-      ><Search /></Button>
-      <Button
-        as="a" :href="`/v1/docs/${doc.id}/export`" download
-        variant="outline" size="icon-sm"
-        class="rounded-full bg-background/85 text-muted-foreground backdrop-blur"
-        aria-label="Export Markdown" title="Export Markdown (.md)"
-      ><Download /></Button>
-      <TagsPopover :doc="doc" :docs="docs" />
       <InboxPill v-if="editor && !readOnly" :key="activeTab" :editor="editor" />
-      <CommentsPanel :doc-id="doc.id" />
-      <template v-if="owner">
-      <ShareDialog :doc="doc" :me="me" :title="title" />
-      <McpPill :doc="doc" />
-      <Button variant="outline" size="icon-sm" class="rounded-full bg-background/85 text-muted-foreground backdrop-blur hover:bg-destructive/10 hover:text-destructive" aria-label="Delete this page" title="Delete this page" @click="deletePage"><Trash2 /></Button>
-      </template>
+      <div class="flex items-center gap-0.5 rounded-full border bg-background/85 p-0.5 backdrop-blur">
+        <Button
+          v-if="editor" variant="ghost" size="icon-sm"
+          class="rounded-full text-muted-foreground"
+          aria-label="Find in note" title="Find in note (⌘F)" @click="findBar?.open()"
+        ><Search /></Button>
+        <Button
+          as="a" :href="`/v1/docs/${doc.id}/export`" download
+          variant="ghost" size="icon-sm"
+          class="rounded-full text-muted-foreground"
+          aria-label="Export Markdown" title="Export Markdown (.md)"
+        ><Download /></Button>
+        <TagsPopover :doc="doc" :docs="docs" />
+        <CommentsPanel :doc-id="doc.id" compact />
+        <template v-if="owner">
+          <ShareDialog :doc="doc" :me="me" :title="title" />
+          <McpPill :doc="doc" />
+          <Button variant="ghost" size="icon-sm" class="rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label="Delete this page" title="Delete this page" @click="deletePage"><Trash2 /></Button>
+        </template>
+      </div>
     </div>
     <NoteDetailsDialog ref="details" :meta="meta" />
   </header>

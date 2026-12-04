@@ -64,7 +64,7 @@ function onKey(e: KeyboardEvent) {
 <template>
   <Popover v-model:open="open">
     <PopoverTrigger as-child>
-      <Button variant="ghost" size="sm" class="max-w-64 gap-1 rounded-full px-2.5 font-medium" aria-label="Switch note" :title="title || 'Untitled'">
+      <Button variant="ghost" size="sm" class="max-w-48 gap-1 rounded-full px-2 font-medium" aria-label="Switch note" :title="title || 'Untitled'">
         <span class="truncate" :class="!title && 'text-muted-foreground'">{{ title || 'Untitled' }}</span>
         <ChevronDown class="opacity-50" />
       </Button>

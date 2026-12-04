@@ -35,8 +35,8 @@ const remove = (t: string) => save(props.doc.tags.filter((x) => x !== t))
 <template>
   <Popover>
     <PopoverTrigger as-child>
-      <Button variant="outline" size="sm" class="rounded-full bg-background/85 text-muted-foreground backdrop-blur" :aria-label="`Tags${doc.tags.length ? `: ${doc.tags.join(', ')}` : ''}`">
-        <Tag />{{ doc.tags.length ? doc.tags.length : 'Tags' }}
+      <Button variant="ghost" size="sm" class="h-8 gap-1 rounded-full px-2 text-muted-foreground" :aria-label="`Tags${doc.tags.length ? `: ${doc.tags.join(', ')}` : ''}`" title="Tags">
+        <Tag /><span v-if="doc.tags.length" class="text-xs tabular-nums">{{ doc.tags.length }}</span>
       </Button>
     </PopoverTrigger>
     <PopoverContent align="end" class="w-72 p-3">

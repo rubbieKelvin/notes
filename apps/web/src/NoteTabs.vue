@@ -29,7 +29,7 @@ async function remove(t: Tab, i: number) {
   <nav
     v-if="tabs.length > 1 && mode !== 'add-only'"
     :class="mode === 'topbar'
-      ? 'flex min-w-0 max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-background/85 p-0.5 backdrop-blur'
+      ? 'flex min-w-0 max-w-full items-center gap-0.5 overflow-x-auto rounded-full border bg-background/85 p-0.5 backdrop-blur'
       : 'sticky top-0 z-20 mb-6 flex items-center gap-1 overflow-x-auto border-b bg-background/95 backdrop-blur'"
     aria-label="Note tabs"
   >

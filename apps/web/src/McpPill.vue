@@ -54,10 +54,10 @@ function openSettings() {
 
 <template>
   <Button
-    variant="outline" size="sm" class="rounded-full bg-background/85 backdrop-blur" :class="slug ? 'text-emerald-700 hover:text-emerald-800' : 'text-muted-foreground'"
-    @click="open = true"
+    variant="ghost" size="icon-sm" class="rounded-full" :class="slug ? 'text-emerald-700 hover:text-emerald-800 dark:text-emerald-400' : 'text-muted-foreground'"
+    :aria-label="slug ? 'MCP: Live' : 'MCP'" :title="slug ? 'MCP: Live' : 'MCP'" @click="open = true"
   >
-    <span v-if="slug" class="size-2 rounded-full bg-emerald-500" /><Plug v-else />MCP{{ slug ? ': Live' : '' }}
+    <span v-if="slug" class="size-2 rounded-full bg-emerald-500" /><Plug v-else />
   </Button>
 
   <Dialog v-model:open="open">
