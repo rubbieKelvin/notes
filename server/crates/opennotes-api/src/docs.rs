@@ -1,4 +1,4 @@
-use crate::{AppError, AppState, Res, auth::User, crypto, pdf, sync, text};
+use crate::{AppError, AppState, Res, auth::User, crypto, pdf, pdf_img, sync, text};
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -6,8 +6,10 @@ use axum::{
     response::IntoResponse,
 };
 use chrono::{DateTime, Utc};
+use object_store::{ObjectStoreExt, path::Path as StorePath};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::{collections::HashMap, time::Duration};
 use uuid::Uuid;
 use yrs::{Map, ReadTxn, Transact};
 
@@ -193,7 +195,31 @@ pub async fn export_doc(
 
     match fmt.as_str() {
         "pdf" => {
-            let bytes = pdf::render(&doc);
+            let needs = pdf::collect_asset_needs(&doc);
+            let mut assets = HashMap::new();
+            for fid in needs.file_ids {
+                if let Ok(res) = s.store.get(&StorePath::from(fid.as_str())).await {
+                    if let Ok(bytes) = res.bytes().await {
+                        if let Some(img) = pdf_img::decode_image(&bytes) {
+                            assets.insert(fid, img);
+                        }
+                    }
+                }
+            }
+            for url in needs.image_urls {
+                if let Ok(resp) = s.http.get(&url).timeout(Duration::from_secs(4)).send().await {
+                    if resp.status().is_success() {
+                        if let Ok(bytes) = resp.bytes().await {
+                            if bytes.len() <= 5 * 1024 * 1024 {
+                                if let Some(img) = pdf_img::decode_image(&bytes) {
+                                    assets.insert(url, img);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            let bytes = pdf::render_with_assets(&doc, &assets);
             Ok((
                 [
                     (CONTENT_TYPE, "application/pdf".to_string()),

@@ -10,6 +10,7 @@ mod inbox;
 mod links;
 mod mcp;
 mod pdf;
+mod pdf_img;
 mod share;
 mod sync;
 mod text;
