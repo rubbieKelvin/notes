@@ -37,3 +37,14 @@ export async function api<T = void>(path: string, init: { method?: string; body?
 }
 
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/** Imports a Markdown file on the server and returns the new document id. */
+export async function importMarkdownFile(file: File): Promise<string> {
+  const content_md = await file.text()
+  const fallbackTitle = file.name.replace(/\.(md|markdown|txt)$/i, '').trim()
+  const hasH1 = content_md.trimStart().startsWith('# ')
+  const { id } = await api<{ id: string }>('/v1/docs/import', {
+    body: { title: hasH1 ? undefined : fallbackTitle, content_md },
+  })
+  return id
+}

@@ -9,6 +9,7 @@ mod files;
 mod inbox;
 mod links;
 mod mcp;
+mod pdf;
 mod share;
 mod sync;
 mod text;
@@ -116,7 +117,9 @@ pub fn app(state: AppState) -> Router {
         .route("/v1/tokens", get(tokens::list).post(tokens::create))
         .route("/v1/tokens/{id}", delete(tokens::revoke))
         .route("/v1/docs", get(docs::list).post(docs::create))
+        .route("/v1/docs/import", post(docs::import_md).layer(DefaultBodyLimit::max(2 * 1024 * 1024)))
         .route("/v1/docs/{id}", delete(docs::remove))
+        .route("/v1/docs/{id}/export", get(docs::export_doc))
         .route("/v1/docs/{id}/mcp", put(docs::set_mcp))
         .route("/v1/docs/{id}/tags", put(docs::set_tags))
         .route("/v1/docs/{id}/tabs", get(docs::tabs))

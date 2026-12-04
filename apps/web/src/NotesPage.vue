@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { Plus, Search } from '@lucide/vue'
+import { Plus, Search, Upload } from '@lucide/vue'
 import { ago, noteArt as placeholder } from './noteArt'
 import { computed, ref } from 'vue'
-import { api, errorText, type DocInfo, type Me } from './api'
+import { api, errorText, importMarkdownFile, type DocInfo, type Me } from './api'
 import UserMenu from './UserMenu.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -26,6 +26,23 @@ const sections = computed(() => [
   { label: 'Shared with you', notes: shown.value.filter((d) => d.role !== 'owner') },
 ].filter((sec) => sec.notes.length))
 
+const fileInput = ref<HTMLInputElement>()
+const importing = ref(false)
+
+async function onImportFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  importing.value = true
+  try {
+    location.assign(`/d/${await importMarkdownFile(file)}`)
+  } catch (err) {
+    toast(errorText(err), 'error')
+    importing.value = false
+  }
+}
+
 async function create() {
   try {
     const { id } = await api<{ id: string }>('/v1/docs', { body: { title: query.value.trim() && !shown.value.length ? query.value.trim() : '' } })
@@ -45,6 +62,8 @@ async function create() {
         <Search class="size-4 text-muted-foreground" />
         <input v-model="query" placeholder="Search notes…" aria-label="Search notes" class="w-48 bg-transparent outline-none placeholder:text-muted-foreground" />
       </label>
+      <input ref="fileInput" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" class="hidden" @change="onImportFile" />
+      <Button variant="outline" size="sm" :disabled="importing" @click="fileInput?.click()"><Upload />Import .md</Button>
       <Button size="sm" @click="create"><Plus />{{ query.trim() && !shown.length ? `Create “${query.trim()}”` : 'New note' }}</Button>
     </div>
   </header>

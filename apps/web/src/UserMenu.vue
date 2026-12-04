@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { HardDrive, LayoutGrid, LogOut, Monitor, Moon, Settings, Sun } from '@lucide/vue'
+import { HardDrive, LayoutGrid, LogOut, Monitor, Moon, Settings, Sun, Upload } from '@lucide/vue'
 import { onBeforeUnmount, ref } from 'vue'
-import { api, displayName, type Me } from './api'
+import { api, displayName, errorText, importMarkdownFile, type Me } from './api'
+import { toast } from './ui/feedback'
 import { useTheme } from './theme'
 import SettingsDialog from './SettingsDialog.vue'
 import { Button } from '@/components/ui/button'
@@ -20,6 +21,19 @@ onBeforeUnmount(() => window.removeEventListener('opennotes:settings', openSetti
 
 const allNotes = () => location.assign('/notes')
 const files = () => location.assign('/files')
+const importInput = ref<HTMLInputElement>()
+
+async function onImportFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  try {
+    location.assign(`/d/${await importMarkdownFile(file)}`)
+  } catch (err) {
+    toast(errorText(err), 'error')
+  }
+}
 
 async function signOut() {
   await api('/v1/auth/logout', { method: 'POST' })
@@ -45,6 +59,7 @@ async function signOut() {
       <DropdownMenuSeparator />
       <DropdownMenuItem @select="allNotes"><LayoutGrid />All notes</DropdownMenuItem>
       <DropdownMenuItem @select="files"><HardDrive />Files</DropdownMenuItem>
+      <DropdownMenuItem @select="importInput?.click()"><Upload />Import Markdown…</DropdownMenuItem>
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           <component :is="preference === 'system' ? Monitor : isDark ? Moon : Sun" />
@@ -64,4 +79,5 @@ async function signOut() {
     </DropdownMenuContent>
   </DropdownMenu>
   <SettingsDialog ref="settings" :me="me" />
+  <input ref="importInput" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" class="hidden" @change="onImportFile" />
 </template>

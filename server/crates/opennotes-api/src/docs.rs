@@ -1,8 +1,9 @@
-use crate::{AppError, AppState, Res, auth::User, crypto, sync, text};
+use crate::{AppError, AppState, Res, auth::User, crypto, pdf, sync, text};
 use axum::{
     Json,
-    extract::{Path, State},
-    http::StatusCode,
+    extract::{Path, Query, State},
+    http::{StatusCode, header::{CONTENT_DISPOSITION, CONTENT_TYPE}},
+    response::IntoResponse,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -117,6 +118,102 @@ pub async fn create(
         StatusCode::CREATED,
         Json(json!({ "id": id, "title": if title.is_empty() { "Untitled" } else { &title } })),
     ))
+}
+
+#[derive(Deserialize)]
+pub struct ImportDoc {
+    #[serde(default)]
+    title: Option<String>,
+    content_md: String,
+}
+
+/// Creates a new note from imported Markdown.
+pub async fn import_md(
+    State(s): State<AppState>,
+    user: User,
+    Json(body): Json<ImportDoc>,
+) -> Res<(StatusCode, Json<Value>)> {
+    let mut doc = yrs::Doc::new();
+    let title = text::import_markdown(&mut doc, body.title.as_deref(), &body.content_md);
+    let state = doc
+        .transact()
+        .encode_state_as_update_v1(&yrs::StateVector::default());
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO documents (user_id, title, yjs_state) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(user.id)
+    .bind(&title)
+    .bind(state)
+    .fetch_one(&s.db)
+    .await?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": id, "title": title }))))
+}
+
+#[derive(Deserialize, Default)]
+pub struct ExportQuery {
+    #[serde(default)]
+    format: Option<String>,
+}
+
+fn safe_filename(title: &str) -> String {
+    let clean: String = title
+        .trim()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' })
+        .collect();
+    let trimmed = clean.trim().trim_matches('_');
+    if trimmed.is_empty() {
+        "note".to_string()
+    } else {
+        trimmed.chars().take(80).collect()
+    }
+}
+
+/// Exports a note as Markdown (`?format=md`) or PDF (`?format=pdf`).
+pub async fn export_doc(
+    State(s): State<AppState>,
+    user: User,
+    Path(id): Path<Uuid>,
+    Query(q): Query<ExportQuery>,
+) -> Res<impl IntoResponse> {
+    if access(&s, user.id, id).await?.is_none() {
+        return Err(AppError::new(StatusCode::NOT_FOUND, "no such document"));
+    }
+    let doc = yrs::Doc::new();
+    let update =
+        <yrs::Update as yrs::updates::decoder::Decode>::decode_v1(&sync::snapshot(&s, id).await?)
+            .map_err(|_| AppError::new(StatusCode::INTERNAL_SERVER_ERROR, "corrupt document"))?;
+    doc.transact_mut()
+        .apply_update(update)
+        .map_err(|_| AppError::new(StatusCode::INTERNAL_SERVER_ERROR, "corrupt document"))?;
+
+    let title = text::meta(&doc, "title");
+    let base = safe_filename(&title);
+    let fmt = q.format.as_deref().unwrap_or("md").to_ascii_lowercase();
+
+    match fmt.as_str() {
+        "pdf" => {
+            let bytes = pdf::render(&doc);
+            Ok((
+                [
+                    (CONTENT_TYPE, "application/pdf".to_string()),
+                    (CONTENT_DISPOSITION, format!("attachment; filename=\"{base}.pdf\"")),
+                ],
+                bytes,
+            ))
+        }
+        "md" | "markdown" => {
+            let (_, md) = text::export_markdown(&doc);
+            Ok((
+                [
+                    (CONTENT_TYPE, "text/markdown; charset=utf-8".to_string()),
+                    (CONTENT_DISPOSITION, format!("attachment; filename=\"{base}.md\"")),
+                ],
+                md.into_bytes(),
+            ))
+        }
+        _ => Err(AppError::new(StatusCode::BAD_REQUEST, "unsupported export format (use md or pdf)")),
+    }
 }
 
 pub async fn remove(
