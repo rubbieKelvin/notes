@@ -28,6 +28,7 @@ import BlockToolbar from './editor/BlockToolbar.vue'
 import FindReplaceBar from './editor/FindReplaceBar.vue'
 import LinkHoverCard from './editor/LinkHoverCard.vue'
 import MathPopover from './editor/MathPopover.vue'
+import TableOfContents from './editor/TableOfContents.vue'
 import { confirmDialog, promptDialog, toast } from './ui/feedback'
 import ShareDialog from './ShareDialog.vue'
 import CommentsPanel from './CommentsPanel.vue'
@@ -384,6 +385,7 @@ async function toggleLink() {
         <MathPopover v-if="editor && column && !readOnly" :editor="editor" :column="column" />
         <LinkHoverCard v-if="editor && column" :editor="editor" :column="column" :read-only="readOnly" />
         <EditorContent :editor="editor" />
+        <TableOfContents v-if="editor" :editor="editor" />
         <MarginWhispers v-if="editor && column" :editor="editor" :column="column" />
       </div>
     </div>

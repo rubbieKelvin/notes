@@ -10,6 +10,7 @@ import { useTabEditor, useTabs } from './editor/tabs'
 import NoteTabs from './NoteTabs.vue'
 import NoteSkeleton from './NoteSkeleton.vue'
 import LinkHoverCard from './editor/LinkHoverCard.vue'
+import TableOfContents from './editor/TableOfContents.vue'
 import { canvasesOf } from './editor/canvas/store'
 import { ago } from './noteArt'
 import { Button } from '@/components/ui/button'
@@ -87,6 +88,7 @@ onBeforeUnmount(() => ydoc.destroy())
     <NoteTabs v-model="active" :ydoc="ydoc" :tabs="tabs" read-only />
     <LinkHoverCard v-if="editor && column" :editor="editor" :column="column" read-only />
     <EditorContent :key="active" :editor="editor" />
+    <TableOfContents v-if="editor" :editor="editor" />
   </main>
   <main v-else-if="missing" class="grid min-h-[70vh] place-items-center px-6 text-center" role="alert">
     <div>
