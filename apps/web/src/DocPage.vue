@@ -240,8 +240,8 @@ async function toggleLink() {
 </script>
 
 <template>
-  <header class="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-between px-4 py-3 text-sm [&>*]:pointer-events-auto">
-    <div class="flex items-center gap-0.5 rounded-full bg-background/85 p-0.5 text-sm backdrop-blur">
+  <header class="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-2 px-4 py-3 text-sm [&>*]:pointer-events-auto">
+    <div class="flex shrink-0 items-center gap-0.5 rounded-full bg-background/85 p-0.5 text-sm backdrop-blur">
       <UserMenu :me="me" />
       <NoteSwitcher :doc="doc" :docs="docs" :title="title" />
       <Button v-if="!readOnly" variant="ghost" size="icon-sm" class="rounded-full text-muted-foreground" aria-label="Edit title and description" title="Edit title and description" @click="details?.show()"><Pencil /></Button>
@@ -256,7 +256,10 @@ async function toggleLink() {
         @click="forceSave"
       >{{ syncBadge.label }}</button>
     </div>
-    <div class="flex items-center gap-2">
+    <div v-if="initialSynced && tabs.length > 1" class="flex min-w-0 justify-center">
+      <NoteTabs v-model="activeTab" :ydoc="ydoc" :tabs="tabs" :read-only="readOnly" mode="topbar" />
+    </div>
+    <div class="flex shrink-0 items-center gap-2">
       <Button
         v-if="editor" variant="outline" size="icon-sm"
         class="rounded-full bg-background/85 text-muted-foreground backdrop-blur"
@@ -276,7 +279,7 @@ async function toggleLink() {
 
   <main class="mx-auto max-w-[44rem] px-6 pt-28">
     <div ref="column" class="group/note relative">
-      <NoteTabs v-if="initialSynced" v-model="activeTab" :ydoc="ydoc" :tabs="tabs" :read-only="readOnly" sticky-top="top-14" />
+      <NoteTabs v-if="initialSynced" v-model="activeTab" :ydoc="ydoc" :tabs="tabs" :read-only="readOnly" mode="add-only" />
       <NoteSkeleton v-if="!initialSynced" :offline="status === 'disconnected'" @retry="provider.connect()" />
       <!-- one editor per tab: everything bound to it remounts with it -->
       <div v-show="initialSynced" :key="activeTab">

@@ -139,13 +139,13 @@
   content: attr(data-placeholder);
   @apply text-stone-300 dark:text-stone-600 float-left h-0 pointer-events-none;
 }
-/* Regular lists: ProseMirror wraps each item in <p>; drop the paragraph margins so items sit tight. */
-.ProseMirror :is(ul:not([data-type="taskList"]), ol) { @apply my-3; }
+/* Regular lists: ProseMirror wraps each item in <p>; drop margins so lists and items sit tight. */
+.ProseMirror :is(ul:not([data-type="taskList"]), ol) { @apply my-0; }
 .ProseMirror :is(ul:not([data-type="taskList"]), ol) :is(ul:not([data-type="taskList"]), ol) { @apply my-0; }
-.ProseMirror :is(ul:not([data-type="taskList"]), ol) > li { @apply my-0.5; }
+.ProseMirror :is(ul:not([data-type="taskList"]), ol) > li { @apply my-0; }
 .ProseMirror :is(ul:not([data-type="taskList"]), ol) > li > p { @apply my-0; }
 /* Task lists: rows sit tight like a list, and the checkbox centres on the first line of text whatever its size. */
-.ProseMirror ul[data-type="taskList"] { @apply my-3 list-none pl-0; }
+.ProseMirror ul[data-type="taskList"] { @apply my-0 list-none pl-0; }
 .ProseMirror ul[data-type="taskList"] ul[data-type="taskList"] { @apply my-0 pl-6; }
 .ProseMirror ul[data-type="taskList"] > li { @apply my-0 flex items-start gap-2.5 pl-0; }
 .ProseMirror ul[data-type="taskList"] > li > label { @apply flex h-[1.75em] shrink-0 cursor-pointer items-center select-none; }
@@ -205,10 +205,12 @@
 /* Note typography: hierarchy comes from size, never bold. Medium (500) is the heaviest weight in a note. */
 .prose :is(h1, h2, h3, h4, h5, h6, strong, b, th, dt, blockquote, code, a) { font-weight: 400; }
 .prose :is(h3, h4, h5, h6, strong, b, th, dt) { font-weight: 500; }
-.prose h1 { font-size: 2.25em; line-height: 1.15; letter-spacing: -0.025em; }
-.prose h2 { font-size: 1.625em; line-height: 1.25; letter-spacing: -0.015em; }
-.prose h3 { font-size: 1.25em; line-height: 1.4; letter-spacing: -0.01em; }
-.prose h4 { font-size: 1.0625em; }
+.prose p { @apply my-2; }
+.prose h1 { font-size: 2.25em; line-height: 1.15; letter-spacing: -0.025em; @apply mt-5 mb-2; }
+.prose h2 { font-size: 1.625em; line-height: 1.25; letter-spacing: -0.015em; @apply mt-4 mb-1.5; }
+.prose h3 { font-size: 1.25em; line-height: 1.4; letter-spacing: -0.01em; @apply mt-3 mb-1; }
+.prose h4 { font-size: 1.0625em; @apply mt-2.5 mb-1; }
+.ProseMirror > :first-child { @apply mt-0; }
 
 /* Syntax highlighting dark overrides (complementing highlight.js/styles/github.css) */
 .dark .hljs { color: #e6edf3; background: transparent; }
