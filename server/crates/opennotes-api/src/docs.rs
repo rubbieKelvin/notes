@@ -1,15 +1,13 @@
-use crate::{AppError, AppState, Res, auth::User, crypto, pdf, sync, text};
+use crate::{AppError, AppState, Res, auth::User, crypto, sync, text};
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::{StatusCode, header::{CONTENT_DISPOSITION, CONTENT_TYPE}},
     response::IntoResponse,
 };
 use chrono::{DateTime, Utc};
-use object_store::{ObjectStoreExt, path::Path as StorePath};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::HashMap, time::Duration};
 use uuid::Uuid;
 use yrs::{Map, ReadTxn, Transact};
 
@@ -151,12 +149,6 @@ pub async fn import_md(
     Ok((StatusCode::CREATED, Json(json!({ "id": id, "title": title }))))
 }
 
-#[derive(Deserialize, Default)]
-pub struct ExportQuery {
-    #[serde(default)]
-    format: Option<String>,
-}
-
 fn safe_filename(title: &str) -> String {
     let clean: String = title
         .trim()
@@ -171,12 +163,11 @@ fn safe_filename(title: &str) -> String {
     }
 }
 
-/// Exports a note as Markdown (`?format=md`) or PDF (`?format=pdf`).
+/// Exports a note as Markdown.
 pub async fn export_doc(
     State(s): State<AppState>,
     user: User,
     Path(id): Path<Uuid>,
-    Query(q): Query<ExportQuery>,
 ) -> Res<impl IntoResponse> {
     if access(&s, user.id, id).await?.is_none() {
         return Err(AppError::new(StatusCode::NOT_FOUND, "no such document"));
@@ -189,57 +180,15 @@ pub async fn export_doc(
         .apply_update(update)
         .map_err(|_| AppError::new(StatusCode::INTERNAL_SERVER_ERROR, "corrupt document"))?;
 
-    let title = text::meta(&doc, "title");
+    let (title, md) = text::export_markdown(&doc);
     let base = safe_filename(&title);
-    let fmt = q.format.as_deref().unwrap_or("md").to_ascii_lowercase();
-
-    match fmt.as_str() {
-        "pdf" => {
-            let needs = pdf::collect_asset_needs(&doc);
-            let mut assets = HashMap::new();
-            for fid in needs.file_ids {
-                if let Ok(res) = s.store.get(&StorePath::from(fid.as_str())).await {
-                    if let Ok(bytes) = res.bytes().await {
-                        if let Some(img) = pdf::decode_image(&bytes) {
-                            assets.insert(fid, img);
-                        }
-                    }
-                }
-            }
-            for url in needs.image_urls {
-                if let Ok(resp) = s.http.get(&url).timeout(Duration::from_secs(4)).send().await {
-                    if resp.status().is_success() {
-                        if let Ok(bytes) = resp.bytes().await {
-                            if bytes.len() <= 5 * 1024 * 1024 {
-                                if let Some(img) = pdf::decode_image(&bytes) {
-                                    assets.insert(url, img);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            let bytes = pdf::render_with_assets(&doc, &assets);
-            Ok((
-                [
-                    (CONTENT_TYPE, "application/pdf".to_string()),
-                    (CONTENT_DISPOSITION, format!("attachment; filename=\"{base}.pdf\"")),
-                ],
-                bytes,
-            ))
-        }
-        "md" | "markdown" => {
-            let (_, md) = text::export_markdown(&doc);
-            Ok((
-                [
-                    (CONTENT_TYPE, "text/markdown; charset=utf-8".to_string()),
-                    (CONTENT_DISPOSITION, format!("attachment; filename=\"{base}.md\"")),
-                ],
-                md.into_bytes(),
-            ))
-        }
-        _ => Err(AppError::new(StatusCode::BAD_REQUEST, "unsupported export format (use md or pdf)")),
-    }
+    Ok((
+        [
+            (CONTENT_TYPE, "text/markdown; charset=utf-8".to_string()),
+            (CONTENT_DISPOSITION, format!("attachment; filename=\"{base}.md\"")),
+        ],
+        md.into_bytes(),
+    ))
 }
 
 pub async fn remove(

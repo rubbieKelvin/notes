@@ -9,7 +9,6 @@ mod files;
 mod inbox;
 mod links;
 mod mcp;
-mod pdf;
 mod share;
 mod sync;
 mod text;

@@ -18,10 +18,8 @@ axum-extra = { version = "0.12.6", features = ["cookie", "typed-header"] }
 base64 = "0.23.1"
 chrono = { version = "0.4.45", features = ["serde"] }
 futures-util = "0.3.34"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 minijinja = "2"
 object_store = { version = "0.14.2", features = ["aws"] }
-printpdf = "0.7"
 rand = "0.10.4"
 reqwest = { version = "0.13.5", features = ["json"] }
 rmcp = { version = "3.11.0", features = ["server", "transport-streamable-http-server", "macros"] }

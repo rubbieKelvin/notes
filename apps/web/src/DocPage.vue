@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Baseline, Bold, Check, ChevronDown, Code, Download, FileCode, FileText, Italic, Link2, Pencil, Search, Sparkles, Strikethrough, Trash2, X } from '@lucide/vue'
+import { Baseline, Bold, Check, ChevronDown, Code, Download, Italic, Link2, Pencil, Search, Sparkles, Strikethrough, Trash2, X } from '@lucide/vue'
 import { EditorContent } from '@tiptap/vue-3'
 import { BubbleMenu } from '@tiptap/vue-3/menus'
 import { TextSelection } from '@tiptap/pm/state'
@@ -21,7 +21,6 @@ import TagsPopover from './TagsPopover.vue'
 import { canvasesOf } from './editor/canvas/store'
 import MarginWhispers from './editor/MarginWhispers.vue'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
 import { EDITOR_FONTS, NOTE_COLORS, type EditorFontId, type NoteColorId } from './editor/TextStyleMarks'
@@ -266,23 +265,12 @@ async function toggleLink() {
         class="rounded-full bg-background/85 text-muted-foreground backdrop-blur"
         aria-label="Find in note" title="Find in note (⌘F)" @click="findBar?.open()"
       ><Search /></Button>
-      <DropdownMenu :modal="false">
-        <DropdownMenuTrigger as-child>
-          <Button
-            variant="outline" size="icon-sm"
-            class="rounded-full bg-background/85 text-muted-foreground backdrop-blur"
-            aria-label="Export note" title="Export note"
-          ><Download /></Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem as-child>
-            <a :href="`/v1/docs/${doc.id}/export?format=md`" download><FileCode />Export Markdown (.md)</a>
-          </DropdownMenuItem>
-          <DropdownMenuItem as-child>
-            <a :href="`/v1/docs/${doc.id}/export?format=pdf`" download><FileText />Export PDF (.pdf)</a>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <Button
+        as="a" :href="`/v1/docs/${doc.id}/export`" download
+        variant="outline" size="icon-sm"
+        class="rounded-full bg-background/85 text-muted-foreground backdrop-blur"
+        aria-label="Export Markdown" title="Export Markdown (.md)"
+      ><Download /></Button>
       <TagsPopover :doc="doc" :docs="docs" />
       <InboxPill v-if="editor && !readOnly" :key="activeTab" :editor="editor" />
       <CommentsPanel :doc-id="doc.id" />
