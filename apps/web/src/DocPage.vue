@@ -67,7 +67,7 @@ const { tabs, active: activeTab } = useTabs(ydoc)
 const editor = useTabEditor(activeTab, (field) => ({
   autofocus: readOnly ? false : 'end',
   editable: !readOnly,
-  editorProps: { attributes: { class: 'prose prose-stone max-w-none' } },
+  editorProps: { attributes: { class: 'prose prose-stone dark:prose-invert max-w-none' } },
   extensions: noteExtensions({
     ydoc, provider, docId: props.doc.id, readOnly, me: props.me, field, editor: () => editor.value,
     notes: () => props.docs.filter((d) => d.id !== props.doc.id),

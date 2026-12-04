@@ -36,7 +36,7 @@ export async function toSvg(list: Shape[], shapes: Shapes, opts: { padding?: num
   const app = createApp({
     render: () => h('svg', { xmlns: 'http://www.w3.org/2000/svg', width: w, height: hgt, viewBox: `${b.x - pad} ${b.y - pad} ${w} ${hgt}` }, [
       opts.background ? h('rect', { x: b.x - pad, y: b.y - pad, width: w, height: hgt, fill: '#ffffff' }) : null,
-      ...list.map((s) => h(ShapeView, { shape: s, shapes })),
+      ...list.map((s) => h(ShapeView, { shape: s, shapes, exporting: true })),
     ]),
   })
   app.mount(host)

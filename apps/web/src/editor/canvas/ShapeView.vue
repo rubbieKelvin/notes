@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, onUpdated, ref, watch } from "vue";
 import { center, linePoints, localBox, type Shapes } from "./geometry";
 import { arrowHead, strokePath } from "./stroke";
 import { fontCss, type Shape } from "./types";
+import { useTheme } from "../../theme";
 
 // Inline styles only: exported SVGs carry no stylesheet but these.
 const props = defineProps<{
@@ -12,14 +13,19 @@ const props = defineProps<{
   editing?: boolean;
   erasing?: boolean;
   lite?: boolean;
+  exporting?: boolean;
 }>();
+const { isDark } = useTheme();
 const emit = defineEmits<{
   commit: [text: string];
   autosize: [size: { w: number; h: number }];
 }>();
 
 const s = computed(() => props.shape);
-const color = computed(() => s.value.color ?? "#171717");
+const color = computed(() => {
+  const c = s.value.color ?? "#171717";
+  return !props.exporting && isDark.value && c === "#171717" ? "#f5f5f4" : c;
+});
 const box = computed(() => localBox(s.value, props.shapes ?? new Map()));
 const transform = computed(() => {
   const c = center(box.value);
@@ -146,16 +152,16 @@ const commit = () => emit("commit", editor.value?.textContent ?? "");
         :y="s.y"
         :width="s.w"
         :height="s.h"
-        fill="#ffffff"
+        :fill="!exporting && isDark ? '#1c1c1a' : '#ffffff'"
         fill-opacity="0.6"
-        stroke="#a8a29e"
+        :stroke="!exporting && isDark ? '#57574f' : '#a8a29e'"
         stroke-width="1"
       />
       <text
         :x="s.x"
         :y="s.y - 6"
         font-size="12"
-        fill="#78716c"
+        :fill="!exporting && isDark ? '#a3a3a1' : '#78716c'"
         font-family="Inter Variable, system-ui, sans-serif"
         >{{ s.name || "Frame" }}</text
       >

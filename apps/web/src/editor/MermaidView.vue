@@ -3,8 +3,10 @@ import { Code, Workflow } from '@lucide/vue'
 import { NodeViewContent, NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
 import { computed, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
+import { useTheme } from '../theme'
 
 const props = defineProps(nodeViewProps)
+const { isDark } = useTheme()
 const editable = computed(() => props.editor.isEditable)
 const source = computed(() => props.node.textContent)
 // a new (empty) diagram opens on its source; others open on the picture
@@ -14,12 +16,12 @@ const error = ref('')
 
 let seq = 0
 let timer: ReturnType<typeof setTimeout> | undefined
-watch(source, (text) => {
+watch([source, isDark], ([text, dark]) => {
   clearTimeout(timer)
   timer = setTimeout(async () => {
     if (!text.trim()) return void ([svg.value, error.value] = ['', ''])
     const { default: mermaid } = await import('mermaid') // large; only notes with diagrams pay for it
-    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'neutral' })
+    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'neutral' })
     const mine = ++seq
     try {
       const out = await mermaid.render(`mermaid-${crypto.randomUUID()}`, text)
@@ -39,9 +41,9 @@ watch(source, (text) => {
         <Code class="size-3.5" />{{ showCode ? 'Hide code' : 'Edit code' }}
       </Button>
     </div>
-    <pre v-show="editable && showCode" class="m-0! rounded-none! border-0! border-b! bg-stone-50/60! px-4 py-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-stone-800"><NodeViewContent as="code" /></pre>
+    <pre v-show="editable && showCode" class="m-0! rounded-none! border-0! border-b! bg-muted/50! px-4 py-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-foreground"><NodeViewContent as="code" /></pre>
     <div contenteditable="false" class="px-4 py-3">
-      <p v-if="error" class="font-mono text-xs whitespace-pre-wrap text-red-700">{{ error }}</p>
+      <p v-if="error" class="font-mono text-xs whitespace-pre-wrap text-destructive">{{ error }}</p>
       <!-- mermaid's strict mode sanitizes the SVG it returns -->
       <div v-else-if="svg" class="flex justify-center [&_svg]:max-w-full" v-html="svg" />
       <p v-else class="text-xs text-muted-foreground">{{ editable ? 'Write mermaid code above, e.g. graph TD; A-->B' : 'Empty diagram' }}</p>

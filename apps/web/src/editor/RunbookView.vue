@@ -8,9 +8,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 const props = defineProps(nodeViewProps)
 const kinds = { cmd: { label: 'Shell', icon: SquareTerminal }, sql: { label: 'SQL', icon: Database }, http: { label: 'HTTP', icon: Globe } } as const
 const statuses = {
-  untested: { label: 'Untested', dot: 'bg-stone-400', text: 'text-muted-foreground' },
-  works: { label: 'Works', dot: 'bg-emerald-500', text: 'text-emerald-700' },
-  broken: { label: 'Broken', dot: 'bg-red-500', text: 'text-red-700' },
+  untested: { label: 'Untested', dot: 'bg-muted-foreground', text: 'text-muted-foreground' },
+  works: { label: 'Works', dot: 'bg-emerald-500', text: 'text-emerald-700 dark:text-emerald-400' },
+  broken: { label: 'Broken', dot: 'bg-red-500', text: 'text-red-700 dark:text-red-400' },
 } as const
 const kind = computed(() => kinds[props.node.attrs.lang as keyof typeof kinds] ?? kinds.cmd)
 const status = computed(() => statuses[props.node.attrs.status as keyof typeof statuses] ?? statuses.untested)
@@ -25,7 +25,7 @@ async function copy() {
 </script>
 
 <template>
-  <NodeViewWrapper class="not-prose my-4 overflow-hidden rounded-lg border bg-stone-50/60" data-type="runbook">
+  <NodeViewWrapper class="not-prose my-4 overflow-hidden rounded-lg border bg-muted/50" data-type="runbook">
     <div contenteditable="false" class="flex h-9 items-center gap-1 border-b px-1.5 text-xs select-none">
       <DropdownMenu :modal="false">
         <DropdownMenuTrigger as-child :disabled="!editable">
@@ -57,6 +57,6 @@ async function copy() {
       </div>
     </div>
     <!-- overrides the note's own <pre> box, which would nest a second border in here -->
-    <pre class="m-0! rounded-none! border-0! bg-transparent! px-4 py-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-stone-800"><NodeViewContent as="code" /></pre>
+    <pre class="m-0! rounded-none! border-0! bg-transparent! px-4 py-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-foreground"><NodeViewContent as="code" /></pre>
   </NodeViewWrapper>
 </template>

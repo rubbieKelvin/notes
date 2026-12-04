@@ -27,6 +27,27 @@
   --ring: #a3a3a1;
 }
 
+.dark {
+  --background: #141413;
+  --foreground: #f5f5f4;
+  --card: #1c1c1a;
+  --card-foreground: #f5f5f4;
+  --popover: #1c1c1a;
+  --popover-foreground: #f5f5f4;
+  --primary: #22c55e;
+  --primary-foreground: #052e16;
+  --secondary: #242422;
+  --secondary-foreground: #f5f5f4;
+  --muted: #242422;
+  --muted-foreground: #a3a3a1;
+  --accent: #292927;
+  --accent-foreground: #f5f5f4;
+  --destructive: #ef4444;
+  --border: #2e2e2b;
+  --input: #2e2e2b;
+  --ring: #737371;
+}
+
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -79,12 +100,12 @@
   * { @apply border-border outline-ring/50; }
   html, body { @apply bg-background font-sans text-foreground antialiased; }
 }
-::selection { @apply bg-ai-100; }
+::selection { @apply bg-ai-100 dark:bg-ai-700/40; }
 
 .ProseMirror { @apply outline-none min-h-[60vh] pb-[40vh]; }
 .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
-  @apply text-stone-300 float-left h-0 pointer-events-none;
+  @apply text-stone-300 dark:text-stone-600 float-left h-0 pointer-events-none;
 }
 /* Regular lists: ProseMirror wraps each item in <p>; drop the paragraph margins so items sit tight. */
 .ProseMirror :is(ul:not([data-type="taskList"]), ol) { @apply my-3; }
@@ -99,7 +120,7 @@
 .ProseMirror ul[data-type="taskList"] > li > div { @apply min-w-0 flex-1; }
 .ProseMirror ul[data-type="taskList"] > li > div > p { @apply my-0; }
 .ProseMirror ul[data-type="taskList"] > li input[type="checkbox"] {
-  @apply m-0 grid size-4 cursor-pointer appearance-none place-content-center rounded-[4px] border border-stone-300 bg-background transition-colors;
+  @apply m-0 grid size-4 cursor-pointer appearance-none place-content-center rounded-[4px] border border-stone-300 dark:border-stone-600 bg-background transition-colors;
   @apply hover:border-primary focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none;
 }
 .ProseMirror ul[data-type="taskList"] > li input[type="checkbox"]::after {
@@ -108,38 +129,38 @@
 }
 .ProseMirror ul[data-type="taskList"] > li input[type="checkbox"]:checked { @apply border-primary bg-primary; }
 .ProseMirror ul[data-type="taskList"] > li input[type="checkbox"]:checked::after { @apply scale-100; }
-.ProseMirror ul[data-type="taskList"] > li input[type="checkbox"]:disabled { @apply cursor-default hover:border-stone-300; }
-.ProseMirror ul[data-type="taskList"] > li[data-checked="true"] > div > p { @apply text-muted-foreground line-through decoration-stone-300; }
+.ProseMirror ul[data-type="taskList"] > li input[type="checkbox"]:disabled { @apply cursor-default hover:border-stone-300 dark:hover:border-stone-600; }
+.ProseMirror ul[data-type="taskList"] > li[data-checked="true"] > div > p { @apply text-muted-foreground line-through decoration-stone-300 dark:decoration-stone-600; }
 /* "Hide done" on a list (TaskListView) */
 .ProseMirror [data-hide-done="true"] ul[data-type="taskList"] > li[data-checked="true"] { @apply hidden; }
-.ProseMirror pre { @apply rounded-lg bg-stone-50 text-stone-800 border border-stone-200; }
+.ProseMirror pre { @apply rounded-lg bg-stone-50 text-stone-800 border border-stone-200 dark:bg-stone-900 dark:text-stone-100 dark:border-stone-800; }
 .ProseMirror [data-type="inline-math"], .ProseMirror [data-type="block-math"] { @apply cursor-pointer; }
 .ProseMirror a.note-ref { @apply rounded-sm bg-primary/10 px-1 py-px text-primary no-underline decoration-primary/40 hover:underline; }
 .ProseMirror a.note-ref::before { content: "↗ "; @apply text-xs opacity-60; }
 .ProseMirror a.note-ref.ProseMirror-selectednode { @apply ring-2 ring-primary/40; }
 
-.ai-margin { @apply rounded-sm bg-ai-50 decoration-ai-300 underline decoration-dotted underline-offset-4; }
-.ProseMirror div[data-type="ai-source"] { @apply my-4 border-l-2 border-ai-300 pl-4 text-stone-600; }
+.ai-margin { @apply rounded-sm bg-ai-50 decoration-ai-300 underline decoration-dotted underline-offset-4 dark:bg-ai-700/25 dark:decoration-ai-500; }
+.ProseMirror div[data-type="ai-source"] { @apply my-4 border-l-2 border-ai-300 pl-4 text-stone-600 dark:border-ai-700 dark:text-stone-300; }
 .ProseMirror div[data-type="ai-source"]::before {
   content: "AI-Source · " attr(data-agent);
-  @apply block text-[11px] font-medium uppercase tracking-wide text-ai-500;
+  @apply block text-[11px] font-medium uppercase tracking-wide text-ai-500 dark:text-ai-300;
 }
 .ProseMirror div[data-type="ai-source"][data-provenance="human_edited"]::before { content: "Rewritten from " attr(data-agent); }
 
 .ProseMirror div[data-type="callout"] { @apply my-4 rounded-none border-l-4 px-4 py-1; }
 .ProseMirror div[data-type="callout"]::before { @apply mt-2 block text-[11px] font-medium uppercase tracking-wide; }
-.ProseMirror div[data-type="callout"][data-kind="hypothesis"] { @apply border-sky-400 bg-sky-50/60; }
-.ProseMirror div[data-type="callout"][data-kind="hypothesis"]::before { content: "Hypothesis"; @apply text-sky-700; }
-.ProseMirror div[data-type="callout"][data-kind="fact"] { @apply border-emerald-400 bg-emerald-50/60; }
-.ProseMirror div[data-type="callout"][data-kind="fact"]::before { content: "Verified fact"; @apply text-emerald-700; }
-.ProseMirror div[data-type="callout"][data-kind="contradicts"] { @apply border-rose-400 bg-rose-50/60; }
-.ProseMirror div[data-type="callout"][data-kind="contradicts"]::before { content: "Contradicts"; @apply text-rose-700; }
+.ProseMirror div[data-type="callout"][data-kind="hypothesis"] { @apply border-sky-400 bg-sky-50/60 dark:border-sky-500/70 dark:bg-sky-950/35; }
+.ProseMirror div[data-type="callout"][data-kind="hypothesis"]::before { content: "Hypothesis"; @apply text-sky-700 dark:text-sky-300; }
+.ProseMirror div[data-type="callout"][data-kind="fact"] { @apply border-emerald-400 bg-emerald-50/60 dark:border-emerald-500/70 dark:bg-emerald-950/35; }
+.ProseMirror div[data-type="callout"][data-kind="fact"]::before { content: "Verified fact"; @apply text-emerald-700 dark:text-emerald-300; }
+.ProseMirror div[data-type="callout"][data-kind="contradicts"] { @apply border-rose-400 bg-rose-50/60 dark:border-rose-500/70 dark:bg-rose-950/35; }
+.ProseMirror div[data-type="callout"][data-kind="contradicts"]::before { content: "Contradicts"; @apply text-rose-700 dark:text-rose-300; }
 
 /* Tables (@tiptap/extension-table) */
 .ProseMirror .tableWrapper { @apply my-4 overflow-x-auto; }
 .ProseMirror table { @apply m-0 w-full table-fixed border-collapse overflow-hidden; }
-.ProseMirror td, .ProseMirror th { @apply relative box-border min-w-4 border border-stone-200 px-2.5 py-1.5 align-top; }
-.ProseMirror th { @apply bg-stone-50 text-left font-medium; }
+.ProseMirror td, .ProseMirror th { @apply relative box-border min-w-4 border border-stone-200 dark:border-stone-800 px-2.5 py-1.5 align-top; }
+.ProseMirror th { @apply bg-stone-50 dark:bg-stone-900/60 text-left font-medium; }
 .ProseMirror td > *, .ProseMirror th > * { @apply my-0; }
 .ProseMirror .selectedCell::after { content: ""; @apply pointer-events-none absolute inset-0 z-10 bg-primary/10; }
 .ProseMirror .column-resize-handle { @apply pointer-events-none absolute top-0 -right-0.5 -bottom-0.5 w-1 bg-primary/60; }
@@ -152,3 +173,20 @@
 .prose h2 { font-size: 1.625em; line-height: 1.25; letter-spacing: -0.015em; }
 .prose h3 { font-size: 1.25em; line-height: 1.4; letter-spacing: -0.01em; }
 .prose h4 { font-size: 1.0625em; }
+
+/* Syntax highlighting dark overrides (complementing highlight.js/styles/github.css) */
+.dark .hljs { color: #e6edf3; background: transparent; }
+.dark .hljs-doctag, .dark .hljs-keyword, .dark .hljs-meta .hljs-keyword, .dark .hljs-template-tag, .dark .hljs-template-variable, .dark .hljs-type, .dark .hljs-variable.language_ { color: #ff7b72; }
+.dark .hljs-title, .dark .hljs-title.class_, .dark .hljs-title.class_.inherited__, .dark .hljs-title.function_ { color: #d2a8ff; }
+.dark .hljs-attr, .dark .hljs-attribute, .dark .hljs-literal, .dark .hljs-meta, .dark .hljs-number, .dark .hljs-operator, .dark .hljs-variable, .dark .hljs-selector-attr, .dark .hljs-selector-class, .dark .hljs-selector-id { color: #79c0ff; }
+.dark .hljs-regexp, .dark .hljs-string, .dark .hljs-meta .hljs-string { color: #a5d6ff; }
+.dark .hljs-built_in, .dark .hljs-symbol { color: #ffa657; }
+.dark .hljs-comment, .dark .hljs-code, .dark .hljs-formula { color: #8b949e; }
+.dark .hljs-name, .dark .hljs-quote, .dark .hljs-selector-tag, .dark .hljs-selector-pseudo { color: #7ee787; }
+.dark .hljs-subst { color: #e6edf3; }
+.dark .hljs-section { color: #1f6feb; font-weight: bold; }
+.dark .hljs-bullet { color: #f2cc60; }
+.dark .hljs-emphasis { color: #e6edf3; font-style: italic; }
+.dark .hljs-strong { color: #e6edf3; font-weight: bold; }
+.dark .hljs-addition { color: #aff5b4; background-color: #033a16; }
+.dark .hljs-deletion { color: #ffdcd7; background-color: #67060c; }

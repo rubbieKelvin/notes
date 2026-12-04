@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ArrowLeft, MailCheck } from '@lucide/vue'
+import { ArrowLeft, MailCheck, Moon, Sun } from '@lucide/vue'
 import { ref } from 'vue'
 import { api, errorText } from './api'
+import { useTheme } from './theme'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -9,6 +10,7 @@ import { Label } from '@/components/ui/label'
 /** next: where to land after signing in. invited: they followed a link to a note shared with them. */
 const props = defineProps<{ linkError?: string; next?: string; invited?: boolean }>()
 const emit = defineEmits<{ signedIn: [] }>()
+const { isDark, toggle: toggleTheme } = useTheme()
 const email = ref('')
 const sentTo = ref('')
 const code = ref('')
@@ -49,7 +51,10 @@ function onCode() {
 </script>
 
 <template>
-  <main class="flex min-h-screen items-center justify-center bg-stone-50 px-6">
+  <main class="relative flex min-h-screen items-center justify-center bg-muted/40 px-6">
+    <Button variant="ghost" size="icon-sm" class="absolute top-4 right-4" :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'" :title="isDark ? 'Light theme' : 'Dark theme'" @click="toggleTheme">
+      <component :is="isDark ? Sun : Moon" class="size-4" />
+    </Button>
     <div class="w-full max-w-sm rounded-xl border bg-card p-8">
       <div class="mb-8 flex items-center gap-2">
         <span class="grid size-7 place-items-center rounded-md bg-primary text-sm font-medium text-primary-foreground">o</span>

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { KeyRound, LogOut, Sparkles, TriangleAlert, UserRound } from '@lucide/vue'
+import { KeyRound, LogOut, Monitor, Moon, Sparkles, Sun, TriangleAlert, UserRound } from '@lucide/vue'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 import { api, displayName, errorText, type AiSettings, type Me } from './api'
+import { useTheme, type ThemePreference } from './theme'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -14,6 +15,12 @@ import ModelPicker from './ModelPicker.vue'
 
 type Token = { id: string; name: string; scopes: string[]; last_used_at: string | null; created_at: string }
 const props = defineProps<{ me: Me }>()
+const { preference, setTheme } = useTheme()
+const THEMES: { id: ThemePreference; label: string; icon: typeof Sun }[] = [
+  { id: 'light', label: 'Light', icon: Sun },
+  { id: 'dark', label: 'Dark', icon: Moon },
+  { id: 'system', label: 'System', icon: Monitor },
+]
 const open = ref(false)
 watch(open, (o) => o || (newToken.value = ''))
 
@@ -210,6 +217,20 @@ const origin = location.origin
               <dt class="text-muted-foreground">Email</dt><dd>{{ me.email }}<span class="block text-xs text-muted-foreground">Sign-in links are sent here.</span></dd>
               <dt class="text-muted-foreground">Member since</dt><dd>{{ memberSince }}</dd>
             </dl>
+            <div class="grid max-w-sm gap-2 border-t pt-4">
+              <Label>Theme</Label>
+              <div class="inline-grid grid-cols-3 rounded-lg border bg-muted/40 p-1">
+                <button
+                  v-for="t in THEMES" :key="t.id" type="button"
+                  class="flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+                  :class="preference === t.id ? 'bg-background text-foreground' : 'text-muted-foreground hover:text-foreground'"
+                  :aria-pressed="preference === t.id"
+                  @click="setTheme(t.id)"
+                >
+                  <component :is="t.icon" class="size-3.5" />{{ t.label }}
+                </button>
+              </div>
+            </div>
           </TabsContent>
 
           <TabsContent value="ai" class="grid content-start gap-4 p-6 outline-none">
@@ -218,7 +239,7 @@ const origin = location.origin
               <p class="text-sm text-muted-foreground">Margin notes and canvas annotations run on your own account with the provider you choose. Keys are stored encrypted and never sent back to the browser.</p>
             </header>
 
-            <div v-if="ai" class="flex items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50/60 px-3 py-2 text-sm">
+            <div v-if="ai" class="flex items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50/60 px-3 py-2 text-sm dark:border-emerald-800 dark:bg-emerald-950/35">
               <span class="truncate"><span class="font-medium">{{ label(ai.provider) }}</span> · <code>{{ ai.model }}</code><template v-if="ai.key_hint"> · key <code>••••{{ ai.key_hint }}</code></template></span>
               <Button variant="link" size="xs" class="text-destructive" @click="removeAi">Remove</Button>
             </div>

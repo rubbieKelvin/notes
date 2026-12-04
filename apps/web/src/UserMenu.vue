@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { HardDrive, LayoutGrid, LogOut, Settings } from '@lucide/vue'
+import { HardDrive, LayoutGrid, LogOut, Monitor, Moon, Settings, Sun } from '@lucide/vue'
 import { onBeforeUnmount, ref } from 'vue'
 import { api, displayName, type Me } from './api'
+import { useTheme } from './theme'
 import SettingsDialog from './SettingsDialog.vue'
 import { Button } from '@/components/ui/button'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 
 defineProps<{ me: Me }>()
+const { preference, isDark } = useTheme()
 const settings = ref<InstanceType<typeof SettingsDialog>>()
 
 // Other parts of the app (the MCP dialog) open Settings without holding a reference to it.
@@ -43,6 +45,19 @@ async function signOut() {
       <DropdownMenuSeparator />
       <DropdownMenuItem @select="allNotes"><LayoutGrid />All notes</DropdownMenuItem>
       <DropdownMenuItem @select="files"><HardDrive />Files</DropdownMenuItem>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <component :is="preference === 'system' ? Monitor : isDark ? Moon : Sun" />
+          Theme
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          <DropdownMenuRadioGroup v-model="preference">
+            <DropdownMenuRadioItem value="light"><Sun />Light</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="dark"><Moon />Dark</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="system"><Monitor />System</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
       <DropdownMenuItem @select="openSettings()"><Settings />Settings</DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem @select="signOut"><LogOut />Sign out</DropdownMenuItem>

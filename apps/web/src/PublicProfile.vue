@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import { Moon, Sun } from '@lucide/vue'
 import { ref } from 'vue'
 import { api, ApiError, errorText } from './api'
+import { useTheme } from './theme'
 import { ago } from './noteArt'
 import { Button } from '@/components/ui/button'
 
 /** /public/@username: someone's public notes. Exists only while they have at least one. */
 const props = defineProps<{ username: string }>()
+const { isDark, toggle: toggleTheme } = useTheme()
 type Profile = { name: string; username: string; notes: { id: string; title: string; description: string; updated_at: string }[] }
 
 const profile = ref<Profile>()
@@ -17,7 +20,12 @@ api<Profile>(`/v1/public/@${props.username}`)
 </script>
 
 <template>
-  <header class="flex justify-end px-4 py-3"><Button as="a" href="/" variant="ghost" size="sm">opennotes</Button></header>
+  <header class="flex items-center justify-end gap-1 px-4 py-3">
+    <Button variant="ghost" size="icon-sm" :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'" :title="isDark ? 'Light theme' : 'Dark theme'" @click="toggleTheme">
+      <component :is="isDark ? Sun : Moon" class="size-4" />
+    </Button>
+    <Button as="a" href="/" variant="ghost" size="sm">opennotes</Button>
+  </header>
   <main v-if="profile" class="mx-auto max-w-5xl px-6 pb-24">
     <section class="flex items-center gap-5 py-10">
       <span class="grid size-20 shrink-0 place-items-center rounded-full bg-primary/10 text-3xl uppercase text-primary">{{ profile.name[0] }}</span>
@@ -29,7 +37,7 @@ api<Profile>(`/v1/public/@${props.username}`)
     <ul class="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4" aria-label="Public notes">
       <li v-for="n in profile.notes" :key="n.id">
         <a :href="`/public/@${profile.username}/${n.id}`" class="group block overflow-hidden rounded-lg border bg-card transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" data-note-card>
-          <div class="h-32 overflow-hidden bg-stone-50" aria-hidden="true">
+          <div class="h-32 overflow-hidden bg-muted" aria-hidden="true">
             <img :src="`/v1/public/@${profile.username}/${n.id}/thumbnail`" :alt="n.title || 'Untitled'" class="h-full w-full object-cover object-top transition-transform group-hover:scale-[1.03]" loading="lazy" />
           </div>
           <div class="grid gap-1 p-3">

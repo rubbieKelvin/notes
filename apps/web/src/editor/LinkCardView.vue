@@ -40,7 +40,7 @@ onMounted(async () => {
         loading="lazy"
         allowfullscreen
       />
-      <div v-else class="aspect-video w-full bg-stone-100">
+      <div v-else class="aspect-video w-full bg-muted">
         <iframe
           :src="embed.embedUrl"
           :title="node.attrs.title || embed.provider"

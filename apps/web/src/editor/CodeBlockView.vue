@@ -69,7 +69,7 @@ async function copy() {
 </script>
 
 <template>
-  <NodeViewWrapper class="not-prose my-4 overflow-hidden rounded-lg border bg-stone-50/60" data-type="code-block">
+  <NodeViewWrapper class="not-prose my-4 overflow-hidden rounded-lg border bg-muted/50" data-type="code-block">
     <div contenteditable="false" class="flex h-9 items-center justify-between gap-1 border-b px-1.5 text-xs select-none">
       <DropdownMenu :modal="false">
         <DropdownMenuTrigger as-child :disabled="!editable">
@@ -90,6 +90,6 @@ async function copy() {
         <component :is="copied ? Check : Copy" class="size-3.5" />
       </Button>
     </div>
-    <pre class="m-0! rounded-none! border-0! bg-transparent! px-4 py-3 font-mono text-[13px] leading-relaxed text-stone-800"><NodeViewContent as="code" :class="node.attrs.language ? `language-${node.attrs.language}` : undefined" /></pre>
+    <pre class="m-0! rounded-none! border-0! bg-transparent! px-4 py-3 font-mono text-[13px] leading-relaxed text-foreground"><NodeViewContent as="code" :class="node.attrs.language ? `language-${node.attrs.language}` : undefined" /></pre>
   </NodeViewWrapper>
 </template>

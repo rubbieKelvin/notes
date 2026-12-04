@@ -3,12 +3,16 @@ import type { ToasterProps } from "vue-sonner"
 import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon, XIcon } from "@lucide/vue"
 import { cn } from "cn"
 import { Toaster as Sonner } from "vue-sonner"
+import { useTheme } from "@/theme"
 
 const props = defineProps<ToasterProps>()
+const { isDark } = useTheme()
 </script>
 
 <template>
   <Sonner
+    v-bind="props"
+    :theme="props.theme ?? (isDark ? 'dark' : 'light')"
     :class="cn('toaster group', props.class)"
     :style="{
       '--normal-bg': 'var(--popover)',
@@ -16,7 +20,6 @@ const props = defineProps<ToasterProps>()
       '--normal-border': 'var(--border)',
       '--border-radius': 'var(--radius)',
     }"
-    v-bind="props"
   >
     <template #success-icon>
       <CircleCheckIcon class="size-4" />

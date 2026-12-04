@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { Moon, Sun } from '@lucide/vue'
 import { EditorContent } from '@tiptap/vue-3'
 import { onBeforeUnmount, ref } from 'vue'
 import * as Y from 'yjs'
 import { api, ApiError, errorText } from './api'
+import { useTheme } from './theme'
 import { noteExtensions } from './editor/extensions'
 import { useTabEditor, useTabs } from './editor/tabs'
 import NoteTabs from './NoteTabs.vue'
@@ -15,6 +17,7 @@ import NoteReactions from './NoteReactions.vue'
 
 /** A public note, read-only, for anyone (no account needed). */
 const props = defineProps<{ username: string; id: string }>()
+const { isDark, toggle: toggleTheme } = useTheme()
 type PublicNote = { note: { title: string; description: string; updated_at: string }; owner: { name: string; username: string }; state: string }
 
 const data = ref<PublicNote>()
@@ -24,7 +27,7 @@ const error = ref('')
 const ydoc = new Y.Doc()
 canvasesOf(ydoc)
 const { tabs, active } = useTabs(ydoc)
-const editor = useTabEditor(active, (field) => ({ editable: false, editorProps: { attributes: { class: 'prose prose-stone max-w-none' } }, extensions: noteExtensions({ ydoc, provider: null, docId: props.id, readOnly: true, field, editor: () => editor.value }) }))
+const editor = useTabEditor(active, (field) => ({ editable: false, editorProps: { attributes: { class: 'prose prose-stone dark:prose-invert max-w-none' } }, extensions: noteExtensions({ ydoc, provider: null, docId: props.id, readOnly: true, field, editor: () => editor.value }) }))
 
 function setMeta(attr: 'name' | 'property', key: string, content: string) {
   let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`)
@@ -68,6 +71,9 @@ onBeforeUnmount(() => ydoc.destroy())
     <span v-else />
     <div class="flex items-center gap-2">
       <CommentsPanel v-if="data" :doc-id="id" />
+      <Button variant="ghost" size="icon-sm" :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'" :title="isDark ? 'Light theme' : 'Dark theme'" @click="toggleTheme">
+        <component :is="isDark ? Sun : Moon" class="size-4" />
+      </Button>
       <Button as="a" href="/" variant="ghost" size="sm">opennotes</Button>
     </div>
   </header>
