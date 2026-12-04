@@ -148,8 +148,8 @@ function onGlobalKey(e: KeyboardEvent) {
 window.addEventListener('keydown', onGlobalKey)
 
 const { tabs, active: activeTab } = useTabs(ydoc)
-const editor = useTabEditor(activeTab, (field) => ({
-  autofocus: readOnly ? false : 'end',
+const editor = useTabEditor(activeTab, (field, switched) => ({
+  autofocus: readOnly ? false : (switched ? 'start' : 'end'),
   editable: !readOnly,
   editorProps: { attributes: { class: 'prose prose-stone dark:prose-invert max-w-none' } },
   extensions: noteExtensions({

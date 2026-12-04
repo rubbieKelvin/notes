@@ -73,13 +73,18 @@ export function useTabs(ydoc: Y.Doc) {
 }
 
 /** One editor for the open tab; switching tabs swaps it for an editor on that tab's fragment. */
-export function useTabEditor(active: Ref<string>, options: (field: string) => Partial<EditorOptions>) {
+export function useTabEditor(active: Ref<string>, options: (field: string, switched: boolean) => Partial<EditorOptions>) {
   const editor = shallowRef<Editor>()
   watch(active, (id) => {
     const old = editor.value
-    editor.value = new Editor(options(fieldOf(id)))
+    editor.value = new Editor(options(fieldOf(id), !!old))
     // after the components bound to the old editor have unmounted
-    if (old) nextTick(() => old.destroy())
+    if (old) {
+      nextTick(() => {
+        old.destroy()
+        if (typeof window !== 'undefined') window.scrollTo({ top: 0 })
+      })
+    }
   }, { immediate: true })
   onBeforeUnmount(() => editor.value?.destroy())
   return editor
