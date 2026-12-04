@@ -8,6 +8,7 @@ import { useTheme } from './theme'
 import { noteExtensions } from './editor/extensions'
 import { useTabEditor, useTabs } from './editor/tabs'
 import NoteTabs from './NoteTabs.vue'
+import NoteSkeleton from './NoteSkeleton.vue'
 import LinkHoverCard from './editor/LinkHoverCard.vue'
 import { canvasesOf } from './editor/canvas/store'
 import { ago } from './noteArt'
@@ -94,4 +95,7 @@ onBeforeUnmount(() => ydoc.destroy())
     </div>
   </main>
   <p v-else-if="error" role="alert" class="p-8 text-sm text-destructive">Couldn't load this note: {{ error }}</p>
+  <main v-else class="mx-auto max-w-[44rem] px-6 pt-12 pb-24">
+    <NoteSkeleton />
+  </main>
 </template>

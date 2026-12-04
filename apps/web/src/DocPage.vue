@@ -3,7 +3,7 @@ import { Baseline, Bold, Check, ChevronDown, Code, Italic, Link2, Pencil, Search
 import { EditorContent } from '@tiptap/vue-3'
 import { BubbleMenu } from '@tiptap/vue-3/menus'
 import { TextSelection } from '@tiptap/pm/state'
-import { computed, onBeforeUnmount, ref, watchEffect } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { WebsocketProvider } from 'y-websocket'
 import * as Y from 'yjs'
 import { api, displayName, errorText, type DocInfo, type Me } from './api'
@@ -16,6 +16,7 @@ import { requestWhisper } from './editor/AiMargin'
 import { noteExtensions } from './editor/extensions'
 import { useTabEditor, useTabs } from './editor/tabs'
 import NoteTabs from './NoteTabs.vue'
+import NoteSkeleton from './NoteSkeleton.vue'
 import TagsPopover from './TagsPopover.vue'
 import { canvasesOf } from './editor/canvas/store'
 import MarginWhispers from './editor/MarginWhispers.vue'
@@ -43,6 +44,7 @@ const wsBase = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.ho
 const provider = new WebsocketProvider(wsBase, props.doc.id, ydoc)
 const status = ref<'connecting' | 'connected' | 'disconnected'>('connecting')
 const synced = ref(provider.synced)
+const initialSynced = ref(provider.synced)
 const saving = ref(false)
 const pendingOffline = ref(false)
 let saveTimer: ReturnType<typeof setTimeout> | undefined
@@ -56,7 +58,10 @@ provider.on('status', (e: { status: 'connecting' | 'connected' | 'disconnected' 
 })
 provider.on('sync', (isSynced: boolean) => {
   synced.value = isSynced
-  if (isSynced) pendingOffline.value = false
+  if (isSynced) {
+    initialSynced.value = true
+    pendingOffline.value = false
+  }
 })
 if (!readOnly) provider.once('sync', () => sheetReady(props.doc.id))
 
@@ -149,8 +154,8 @@ window.addEventListener('keydown', onGlobalKey)
 
 const { tabs, active: activeTab } = useTabs(ydoc)
 const editor = useTabEditor(activeTab, (field, switched) => ({
-  autofocus: readOnly ? false : (switched ? 'start' : 'end'),
-  editable: !readOnly,
+  autofocus: readOnly || !initialSynced.value ? false : (switched ? 'start' : 'end'),
+  editable: initialSynced.value && !readOnly,
   editorProps: { attributes: { class: 'prose prose-stone dark:prose-invert max-w-none' } },
   extensions: noteExtensions({
     ydoc, provider, docId: props.doc.id, readOnly, me: props.me, field, editor: () => editor.value,
@@ -158,6 +163,12 @@ const editor = useTabEditor(activeTab, (field, switched) => ({
   }),
 }))
 const sharedBy = computed(() => (owner ? '' : `${props.doc.owner_name} shared this · ${readOnly ? 'Can view' : 'Can edit'}`))
+
+watch(initialSynced, (ready) => {
+  if (!ready || !editor.value) return
+  editor.value.setEditable(!readOnly)
+  if (!readOnly) nextTick(() => editor.value?.commands.focus('end'))
+})
 
 onBeforeUnmount(() => {
   clearTimeout(saveTimer)
@@ -265,9 +276,10 @@ async function toggleLink() {
 
   <main class="mx-auto max-w-[44rem] px-6 pt-28">
     <div ref="column" class="group/note relative">
-      <NoteTabs v-model="activeTab" :ydoc="ydoc" :tabs="tabs" :read-only="readOnly" sticky-top="top-14" />
+      <NoteTabs v-if="initialSynced" v-model="activeTab" :ydoc="ydoc" :tabs="tabs" :read-only="readOnly" sticky-top="top-14" />
+      <NoteSkeleton v-if="!initialSynced" :offline="status === 'disconnected'" @retry="provider.connect()" />
       <!-- one editor per tab: everything bound to it remounts with it -->
-      <div :key="activeTab">
+      <div v-show="initialSynced" :key="activeTab">
         <BubbleMenu v-if="editor && !readOnly" :editor="editor" :should-show="onlyText" class="flex items-center gap-0.5 rounded-md border bg-popover p-0.5">
           <Button
             v-for="m in marks" :key="m.name" variant="ghost" size="icon-sm" :aria-label="m.name" :title="`${m.name} (${m.key})`" :aria-pressed="editor.isActive(m.name)"
