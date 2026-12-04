@@ -22,6 +22,7 @@ import { FileBlock } from './FileBlock'
 import { LinkCard } from './LinkCard'
 import { NoteRef } from './NoteRef'
 import { SlashCommand } from './SlashCommand'
+import { FontFamily, TextColor, TextHighlight } from './TextStyleMarks'
 
 /** The note schema, shared by the editor and the read-only public page. */
 export function noteExtensions(o: { ydoc: Y.Doc; provider: WebsocketProvider | null; docId: string; readOnly: boolean; me?: Me; editor: () => Editor | undefined
@@ -55,6 +56,9 @@ export function noteExtensions(o: { ydoc: Y.Doc; provider: WebsocketProvider | n
     Clip,
     Runbook,
     Mermaid,
+    TextColor,
+    TextHighlight,
+    FontFamily,
     SlashCommand,
   ]
 }

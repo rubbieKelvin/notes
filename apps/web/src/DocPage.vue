@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bold, Code, Italic, Link2, Pencil, Sparkles, Strikethrough, Trash2 } from '@lucide/vue'
+import { Baseline, Bold, Check, ChevronDown, Code, Italic, Link2, Pencil, Sparkles, Strikethrough, Trash2, X } from '@lucide/vue'
 import { EditorContent } from '@tiptap/vue-3'
 import { BubbleMenu } from '@tiptap/vue-3/menus'
 import { TextSelection } from '@tiptap/pm/state'
@@ -20,7 +20,9 @@ import TagsPopover from './TagsPopover.vue'
 import { canvasesOf } from './editor/canvas/store'
 import MarginWhispers from './editor/MarginWhispers.vue'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
+import { EDITOR_FONTS, NOTE_COLORS, type EditorFontId, type NoteColorId } from './editor/TextStyleMarks'
 import BlockToolbar from './editor/BlockToolbar.vue'
 import LinkHoverCard from './editor/LinkHoverCard.vue'
 import { confirmDialog, promptDialog, toast } from './ui/feedback'
@@ -80,9 +82,42 @@ onBeforeUnmount(() => {
   ydoc.destroy()
 })
 
+const colorMenuOpen = ref(false)
+const fontMenuOpen = ref(false)
+
 // Formatting is for selected text: not for a selected file, canvas or equation.
 const onlyText = ({ view, state, from, to }: { view: { hasFocus: () => boolean }; state: { selection: unknown; doc: { textBetween: (a: number, b: number) => string } }; from: number; to: number }) =>
-  view.hasFocus() && state.selection instanceof TextSelection && state.doc.textBetween(from, to).trim().length > 0
+  (view.hasFocus() || colorMenuOpen.value || fontMenuOpen.value) && state.selection instanceof TextSelection && state.doc.textBetween(from, to).trim().length > 0
+
+const activeTextColor = computed(() => (editor.value?.getAttributes('textColor').color as NoteColorId | undefined) ?? null)
+const activeHighlight = computed(() => (editor.value?.getAttributes('textHighlight').color as NoteColorId | undefined) ?? null)
+const activeFont = computed(() => (editor.value?.getAttributes('fontFamily').font as EditorFontId | undefined) ?? 'sans')
+const activeFontLabel = computed(() => EDITOR_FONTS.find((f) => f.id === activeFont.value)?.label ?? 'Default')
+
+function setTextColor(color: NoteColorId | null) {
+  const e = editor.value
+  if (!e) return
+  const chain = e.chain().focus()
+  if (!color || activeTextColor.value === color) chain.unsetTextColor().run()
+  else chain.setTextColor(color).run()
+  colorMenuOpen.value = false
+}
+
+function setHighlight(color: NoteColorId | null) {
+  const e = editor.value
+  if (!e) return
+  const chain = e.chain().focus()
+  if (!color || activeHighlight.value === color) chain.unsetTextHighlight().run()
+  else chain.setTextHighlight(color).run()
+  colorMenuOpen.value = false
+}
+
+function setFont(font: EditorFontId) {
+  const e = editor.value
+  if (!e) return
+  e.chain().focus().setFontFamily(font).run()
+  fontMenuOpen.value = false
+}
 
 const marks = [
   { name: 'bold', icon: Bold, key: '⌘B' },
@@ -141,6 +176,85 @@ async function toggleLink() {
             :class="editor.isActive(m.name) && 'bg-accent'" @click="editor.chain().focus().toggleMark(m.name).run()"
           ><component :is="m.icon" /></Button>
           <Button variant="ghost" size="icon-sm" aria-label="link" title="Link" :aria-pressed="editor.isActive('link')" :class="editor.isActive('link') && 'bg-accent'" @click="toggleLink"><Link2 /></Button>
+          <Popover v-model:open="colorMenuOpen">
+            <PopoverTrigger as-child>
+              <Button
+                variant="ghost" size="xs" class="gap-1 px-1.5" aria-label="Text color and highlight" title="Text color & highlight"
+                :class="(activeTextColor || activeHighlight) && 'bg-accent'"
+              >
+                <Baseline
+                  class="size-3.5"
+                  :style="{
+                    color: activeTextColor ? `var(--note-text-${activeTextColor})` : undefined,
+                    backgroundColor: activeHighlight ? `var(--note-hl-${activeHighlight})` : undefined,
+                  }"
+                />
+                <ChevronDown class="size-3 opacity-60" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="start" class="w-56 p-2.5" @open-auto-focus.prevent>
+              <div class="grid gap-2.5">
+                <div>
+                  <p class="mb-1.5 text-[11px] font-medium text-muted-foreground">Text color</p>
+                  <div class="grid grid-cols-5 gap-1">
+                    <button
+                      type="button" title="Default" aria-label="Default text color"
+                      class="grid size-7 place-items-center rounded border text-xs font-medium hover:bg-accent"
+                      :class="!activeTextColor && 'ring-2 ring-ring'"
+                      @click="setTextColor(null)"
+                    >A</button>
+                    <button
+                      v-for="c in NOTE_COLORS" :key="c.id" type="button" :title="c.label" :aria-label="`${c.label} text`"
+                      class="grid size-7 place-items-center rounded border text-xs font-medium hover:bg-accent"
+                      :class="activeTextColor === c.id && 'ring-2 ring-ring'"
+                      :style="{ color: `var(--note-text-${c.id})` }"
+                      @click="setTextColor(c.id)"
+                    >A</button>
+                  </div>
+                </div>
+                <div>
+                  <p class="mb-1.5 text-[11px] font-medium text-muted-foreground">Highlight</p>
+                  <div class="grid grid-cols-5 gap-1">
+                    <button
+                      type="button" title="None" aria-label="No highlight"
+                      class="grid size-7 place-items-center rounded border text-muted-foreground hover:bg-accent"
+                      :class="!activeHighlight && 'ring-2 ring-ring'"
+                      @click="setHighlight(null)"
+                    ><X class="size-3.5" /></button>
+                    <button
+                      v-for="c in NOTE_COLORS" :key="c.id" type="button" :title="c.label" :aria-label="`${c.label} highlight`"
+                      class="size-7 rounded border hover:opacity-80"
+                      :class="activeHighlight === c.id && 'ring-2 ring-ring'"
+                      :style="{ backgroundColor: `var(--note-hl-${c.id})` }"
+                      @click="setHighlight(c.id)"
+                    />
+                  </div>
+                </div>
+              </div>
+            </PopoverContent>
+          </Popover>
+          <Popover v-model:open="fontMenuOpen">
+            <PopoverTrigger as-child>
+              <Button
+                variant="ghost" size="xs" class="gap-1 px-2 text-xs font-normal" aria-label="Font family" title="Font"
+                :class="activeFont !== 'sans' && 'bg-accent'"
+              >
+                <span :style="{ fontFamily: EDITOR_FONTS.find((f) => f.id === activeFont)?.css || undefined }">{{ activeFontLabel }}</span>
+                <ChevronDown class="size-3 opacity-60" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="start" class="w-36 p-1" @open-auto-focus.prevent>
+              <button
+                v-for="f in EDITOR_FONTS" :key="f.id" type="button"
+                class="flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent"
+                :style="{ fontFamily: f.css || undefined }"
+                @click="setFont(f.id)"
+              >
+                <span>{{ f.label }}</span>
+                <Check v-if="activeFont === f.id" class="size-3.5 text-muted-foreground" />
+              </button>
+            </PopoverContent>
+          </Popover>
           <Separator orientation="vertical" class="mx-0.5 h-5!" />
           <Button variant="ghost" size="sm" class="text-ai-500 hover:bg-ai-50 hover:text-ai-700" title="Add an AI margin note (⌘K)" @click="requestWhisper(editor)">
             <Sparkles />Ask AI
