@@ -42,11 +42,74 @@ canvasesOf(ydoc) // define root types before the first update arrives; defining 
 const wsBase = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/v1/sync`
 const provider = new WebsocketProvider(wsBase, props.doc.id, ydoc)
 const status = ref<'connecting' | 'connected' | 'disconnected'>('connecting')
+const synced = ref(provider.synced)
+const saving = ref(false)
+const pendingOffline = ref(false)
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+
 // Shown to others on shared canvases (cursor label and color).
 const hue = [...props.me.email].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 0)
 provider.awareness.setLocalStateField('user', { name: displayName(props.me), color: `hsl(${hue} 70% 45%)` })
-provider.on('status', (e: { status: 'connecting' | 'connected' | 'disconnected' }) => (status.value = e.status))
+provider.on('status', (e: { status: 'connecting' | 'connected' | 'disconnected' }) => {
+  status.value = e.status
+  if (e.status !== 'connected') synced.value = false
+})
+provider.on('sync', (isSynced: boolean) => {
+  synced.value = isSynced
+  if (isSynced) pendingOffline.value = false
+})
 if (!readOnly) provider.once('sync', () => sheetReady(props.doc.id))
+
+const onDocUpdate = (_update: Uint8Array, origin: unknown) => {
+  if (readOnly || origin === provider) return
+  if (status.value === 'connected' && synced.value) {
+    saving.value = true
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => { saving.value = false }, 450)
+  } else {
+    pendingOffline.value = true
+  }
+}
+ydoc.on('update', onDocUpdate)
+
+const syncBadge = computed(() => {
+  if (status.value === 'disconnected') {
+    return {
+      label: pendingOffline.value ? 'Offline · Unsaved' : 'Offline',
+      cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+      title: 'Edits are kept locally and sync when the connection returns (⌘S to retry)',
+    }
+  }
+  if (status.value === 'connecting' || !synced.value) {
+    return { label: 'Syncing…', cls: 'bg-muted text-muted-foreground', title: 'Syncing with server…' }
+  }
+  if (saving.value) {
+    return { label: 'Saving…', cls: 'bg-muted text-muted-foreground', title: 'Saving changes…' }
+  }
+  return { label: 'Saved', cls: 'text-muted-foreground', title: 'All changes synced (⌘S to force save)' }
+})
+
+function forceSave() {
+  if (readOnly) return
+  if (status.value === 'disconnected') {
+    provider.connect()
+    return
+  }
+  saving.value = true
+  clearTimeout(saveTimer)
+  const check = () => {
+    const ws = provider.ws
+    if (status.value === 'connected' && ws && ws.readyState === WebSocket.OPEN && ws.bufferedAmount > 0) {
+      saveTimer = setTimeout(check, 50)
+      return
+    }
+    saveTimer = setTimeout(() => {
+      saving.value = false
+      if (status.value === 'connected' && synced.value) pendingOffline.value = false
+    }, 250)
+  }
+  check()
+}
 
 const meta = ydoc.getMap<string>('meta')
 // Until the Y.Doc syncs, show the title the server already gave us.
@@ -77,6 +140,9 @@ function onGlobalKey(e: KeyboardEvent) {
   } else if ((key === 'h' && !e.altKey) || (key === 'f' && e.altKey)) {
     e.preventDefault()
     findBar.value?.open({ replace: !readOnly })
+  } else if (key === 's' && !e.altKey) {
+    e.preventDefault()
+    forceSave()
   }
 }
 window.addEventListener('keydown', onGlobalKey)
@@ -94,6 +160,8 @@ const editor = useTabEditor(activeTab, (field) => ({
 const sharedBy = computed(() => (owner ? '' : `${props.doc.owner_name} shared this · ${readOnly ? 'Can view' : 'Can edit'}`))
 
 onBeforeUnmount(() => {
+  clearTimeout(saveTimer)
+  ydoc.off('update', onDocUpdate)
   window.removeEventListener('keydown', onGlobalKey)
   provider.destroy()
   ydoc.destroy()
@@ -167,7 +235,15 @@ async function toggleLink() {
       <NoteSwitcher :doc="doc" :docs="docs" :title="title" />
       <Button v-if="!readOnly" variant="ghost" size="icon-sm" class="rounded-full text-muted-foreground" aria-label="Edit title and description" title="Edit title and description" @click="details?.show()"><Pencil /></Button>
       <span v-if="sharedBy" class="mx-1.5 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground" data-shared-badge>{{ sharedBy }}</span>
-      <span v-if="status === 'disconnected'" class="mr-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700" title="Edits are kept and sync when the connection returns">Offline</span>
+      <button
+        v-if="!readOnly || status !== 'connected'"
+        type="button"
+        class="mr-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors"
+        :class="syncBadge.cls"
+        :title="syncBadge.title"
+        data-sync-status
+        @click="forceSave"
+      >{{ syncBadge.label }}</button>
     </div>
     <div class="flex items-center gap-2">
       <Button
