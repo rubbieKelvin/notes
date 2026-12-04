@@ -1,4 +1,4 @@
-use crate::{AppError, AppState, Res, auth::User, crypto, pdf, pdf_img, sync, text};
+use crate::{AppError, AppState, Res, auth::User, crypto, pdf, sync, text};
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -200,7 +200,7 @@ pub async fn export_doc(
             for fid in needs.file_ids {
                 if let Ok(res) = s.store.get(&StorePath::from(fid.as_str())).await {
                     if let Ok(bytes) = res.bytes().await {
-                        if let Some(img) = pdf_img::decode_image(&bytes) {
+                        if let Some(img) = pdf::decode_image(&bytes) {
                             assets.insert(fid, img);
                         }
                     }
@@ -211,7 +211,7 @@ pub async fn export_doc(
                     if resp.status().is_success() {
                         if let Ok(bytes) = resp.bytes().await {
                             if bytes.len() <= 5 * 1024 * 1024 {
-                                if let Some(img) = pdf_img::decode_image(&bytes) {
+                                if let Some(img) = pdf::decode_image(&bytes) {
                                     assets.insert(url, img);
                                 }
                             }

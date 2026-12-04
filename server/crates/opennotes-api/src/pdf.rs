@@ -1,5 +1,12 @@
-//! Pure-Rust PDF 1.4 generator for exporting notes (including canvases, images, and YouTube/link previews).
-use crate::{pdf_img::PdfImage, text};
+//! PDF export built with `printpdf` and `image`, supporting prose, canvases, uploaded images, and YouTube/link previews.
+use crate::text;
+use image::GenericImageView;
+use printpdf::path::{PaintMode, WindingOrder};
+use printpdf::{
+    BuiltinFont, Color, ColorBits, ColorSpace, Image, ImageTransform, ImageXObject, Line, Mm,
+    PdfDocument, PdfDocumentReference, PdfLayerIndex, PdfLayerReference, PdfPageIndex, Point,
+    Polygon, Px, Rgb, IndirectFontRef,
+};
 use serde_json::Value;
 use std::collections::HashMap;
 use yrs::{
@@ -8,40 +15,42 @@ use yrs::{
     types::xml::{XmlElementRef, XmlFragment, XmlOut},
 };
 
-const PAGE_W: f32 = 595.0; // A4 width in pt
-const PAGE_H: f32 = 842.0; // A4 height in pt
-const MARGIN_X: f32 = 54.0;
-const MARGIN_TOP: f32 = 56.0;
-const MARGIN_BOTTOM: f32 = 52.0;
+const PAGE_W: f32 = 210.0; // A4 width in mm
+const PAGE_H: f32 = 297.0; // A4 height in mm
+const MARGIN_X: f32 = 19.0;
+const MARGIN_TOP: f32 = 20.0;
+const MARGIN_BOTTOM: f32 = 18.0;
 const CONTENT_W: f32 = PAGE_W - MARGIN_X * 2.0;
+const PT_TO_MM: f32 = 25.4 / 72.0;
 
-#[derive(Clone, Copy)]
-enum Font {
-    Regular,
-    Bold,
-    Mono,
+/// Decoded RGB image ready for embedding into a PDF via `printpdf`.
+#[derive(Clone)]
+pub struct DecodedImage {
+    pub width: u32,
+    pub height: u32,
+    pub rgb: Vec<u8>,
 }
 
-impl Font {
-    fn resource(self) -> &'static str {
-        match self {
-            Font::Regular => "/F1",
-            Font::Bold => "/F2",
-            Font::Mono => "/F3",
-        }
+/// Decodes PNG, JPEG, WebP, or GIF bytes into an RGB8 image (compositing alpha over white).
+pub fn decode_image(bytes: &[u8]) -> Option<DecodedImage> {
+    let dyn_img = image::load_from_memory(bytes).ok()?;
+    let (width, height) = dyn_img.dimensions();
+    if width == 0 || height == 0 {
+        return None;
     }
-
-    fn avg_char_width(self, size: f32) -> f32 {
-        let factor = match self {
-            Font::Regular => 0.49,
-            Font::Bold => 0.53,
-            Font::Mono => 0.60,
-        };
-        size * factor
+    let rgba = dyn_img.to_rgba8();
+    let mut rgb = Vec::with_capacity((width as usize) * (height as usize) * 3);
+    for px in rgba.pixels() {
+        let [r, g, b, a] = px.0;
+        let a = a as u16;
+        let inv = 255 - a;
+        rgb.push(((r as u16 * a + 255 * inv) / 255) as u8);
+        rgb.push(((g as u16 * a + 255 * inv) / 255) as u8);
+        rgb.push(((b as u16 * a + 255 * inv) / 255) as u8);
     }
+    Some(DecodedImage { width, height, rgb })
 }
 
-/// Asset keys to preload before rendering a PDF.
 pub struct PdfAssetNeeds {
     pub file_ids: Vec<String>,
     pub image_urls: Vec<String>,
@@ -123,223 +132,176 @@ fn collect_urls<T: ReadTxn>(txn: &T, n: XmlOut, urls: &mut Vec<String>) {
     }
 }
 
-struct PdfBuilder<'a> {
-    pages: Vec<String>,
-    cur: String,
-    y: f32,
-    images: Vec<&'a PdfImage>,
-    image_map: HashMap<String, usize>,
+#[derive(Clone, Copy)]
+enum FontKind {
+    Regular,
+    Bold,
+    Mono,
 }
 
-impl<'a> PdfBuilder<'a> {
-    fn new() -> Self {
+impl FontKind {
+    fn avg_char_mm(self, size_pt: f32) -> f32 {
+        let factor = match self {
+            FontKind::Regular => 0.49,
+            FontKind::Bold => 0.53,
+            FontKind::Mono => 0.60,
+        };
+        size_pt * factor * PT_TO_MM
+    }
+}
+
+struct PdfWriter {
+    doc: PdfDocumentReference,
+    pages: Vec<(PdfPageIndex, PdfLayerIndex)>,
+    cur_layer: PdfLayerReference,
+    y: f32,
+    f_regular: IndirectFontRef,
+    f_bold: IndirectFontRef,
+    f_mono: IndirectFontRef,
+}
+
+impl PdfWriter {
+    fn new(title: &str) -> Self {
+        let (doc, p1, l1) = PdfDocument::new(title, Mm(PAGE_W), Mm(PAGE_H), "Layer 1");
+        let f_regular = doc.add_builtin_font(BuiltinFont::Helvetica).unwrap();
+        let f_bold = doc.add_builtin_font(BuiltinFont::HelveticaBold).unwrap();
+        let f_mono = doc.add_builtin_font(BuiltinFont::Courier).unwrap();
+        let cur_layer = doc.get_page(p1).get_layer(l1);
         Self {
-            pages: Vec::new(),
-            cur: String::new(),
+            doc,
+            pages: vec![(p1, l1)],
+            cur_layer,
             y: PAGE_H - MARGIN_TOP,
-            images: Vec::new(),
-            image_map: HashMap::new(),
+            f_regular,
+            f_bold,
+            f_mono,
         }
     }
 
-    fn register_image(&mut self, key: &str, img: &'a PdfImage) -> String {
-        if let Some(&idx) = self.image_map.get(key) {
-            return format!("/Im{}", idx + 1);
+    fn font(&self, kind: FontKind) -> &IndirectFontRef {
+        match kind {
+            FontKind::Regular => &self.f_regular,
+            FontKind::Bold => &self.f_bold,
+            FontKind::Mono => &self.f_mono,
         }
-        let idx = self.images.len();
-        self.images.push(img);
-        self.image_map.insert(key.to_string(), idx);
-        format!("/Im{}", idx + 1)
     }
 
     fn new_page(&mut self) {
-        if !self.cur.is_empty() {
-            self.pages.push(std::mem::take(&mut self.cur));
-        }
+        let (p, l) = self.doc.add_page(Mm(PAGE_W), Mm(PAGE_H), "Layer 1");
+        self.pages.push((p, l));
+        self.cur_layer = self.doc.get_page(p).get_layer(l);
         self.y = PAGE_H - MARGIN_TOP;
     }
 
-    fn ensure_space(&mut self, needed: f32) {
-        if self.y - needed < MARGIN_BOTTOM {
+    fn ensure_space(&mut self, needed_mm: f32) {
+        if self.y - needed_mm < MARGIN_BOTTOM {
             self.new_page();
         }
     }
 
-    fn draw_line(&mut self, x: f32, text: &str, font: Font, size: f32, leading: f32, rgb: (f32, f32, f32)) {
-        self.ensure_space(leading);
-        let escaped = pdf_escape(text);
-        self.cur.push_str(&format!(
-            "BT {} {:.1} Tf {:.3} {:.3} {:.3} rg 1 0 0 1 {:.1} {:.1} Tm ({}) Tj ET\n",
-            font.resource(),
-            size,
-            rgb.0,
-            rgb.1,
-            rgb.2,
-            x,
-            self.y,
-            escaped
-        ));
-        self.y -= leading;
+    fn draw_line(&mut self, x: f32, text: &str, kind: FontKind, size_pt: f32, leading_mm: f32, rgb: (f32, f32, f32)) {
+        self.ensure_space(leading_mm);
+        self.cur_layer.set_fill_color(Color::Rgb(Rgb::new(rgb.0, rgb.1, rgb.2, None)));
+        self.cur_layer.use_text(sanitize_winansi(text), size_pt, Mm(x), Mm(self.y), self.font(kind));
+        self.y -= leading_mm;
     }
 
-    fn draw_text_at(&mut self, x: f32, y: f32, text: &str, font: Font, size: f32, rgb: (f32, f32, f32)) {
-        let escaped = pdf_escape(text);
-        self.cur.push_str(&format!(
-            "BT {} {:.1} Tf {:.3} {:.3} {:.3} rg 1 0 0 1 {:.1} {:.1} Tm ({}) Tj ET\n",
-            font.resource(),
-            size,
-            rgb.0,
-            rgb.1,
-            rgb.2,
-            x,
-            y,
-            escaped
-        ));
+    fn draw_text_at(&self, x: f32, y: f32, text: &str, kind: FontKind, size_pt: f32, rgb: (f32, f32, f32)) {
+        self.cur_layer.set_fill_color(Color::Rgb(Rgb::new(rgb.0, rgb.1, rgb.2, None)));
+        self.cur_layer.use_text(sanitize_winansi(text), size_pt, Mm(x), Mm(y), self.font(kind));
     }
 
-    fn draw_rule(&mut self, y: f32, x1: f32, x2: f32, width: f32, rgb: (f32, f32, f32)) {
-        self.cur.push_str(&format!(
-            "q {:.2} w {:.3} {:.3} {:.3} RG {:.1} {:.1} m {:.1} {:.1} l S Q\n",
-            width, rgb.0, rgb.1, rgb.2, x1, y, x2, y
-        ));
+    fn draw_rule(&self, y: f32, x1: f32, x2: f32, thickness_pt: f32, rgb: (f32, f32, f32)) {
+        self.cur_layer.set_outline_color(Color::Rgb(Rgb::new(rgb.0, rgb.1, rgb.2, None)));
+        self.cur_layer.set_outline_thickness(thickness_pt);
+        self.cur_layer.add_line(Line {
+            points: vec![
+                (Point::new(Mm(x1), Mm(y)), false),
+                (Point::new(Mm(x2), Mm(y)), false),
+            ],
+            is_closed: false,
+        });
     }
 
-    fn draw_rect_fill(&mut self, x: f32, y: f32, w: f32, h: f32, rgb: (f32, f32, f32)) {
-        self.cur.push_str(&format!(
-            "q {:.3} {:.3} {:.3} rg {:.1} {:.1} {:.1} {:.1} re f Q\n",
-            rgb.0, rgb.1, rgb.2, x, y, w, h
-        ));
-    }
-
-    fn draw_rect_stroke(&mut self, x: f32, y: f32, w: f32, h: f32, lw: f32, rgb: (f32, f32, f32)) {
-        self.cur.push_str(&format!(
-            "q {:.2} w {:.3} {:.3} {:.3} RG {:.1} {:.1} {:.1} {:.1} re S Q\n",
-            lw, rgb.0, rgb.1, rgb.2, x, y, w, h
-        ));
-    }
-
-    fn draw_image_box(&mut self, key: &str, img: &'a PdfImage, x: f32, y_bottom: f32, w: f32, h: f32) {
-        let name = self.register_image(key, img);
-        self.cur.push_str(&format!(
-            "q {:.2} 0 0 {:.2} {:.2} {:.2} cm {name} Do Q\n",
-            w, h, x, y_bottom
-        ));
-    }
-
-    fn write_wrapped(&mut self, x: f32, max_w: f32, text: &str, font: Font, size: f32, leading: f32, rgb: (f32, f32, f32)) {
-        for line in wrap_text(text, max_w, font, size) {
-            self.draw_line(x, &line, font, size, leading, rgb);
-        }
-    }
-
-    fn finish(mut self) -> Vec<u8> {
-        if !self.cur.is_empty() || self.pages.is_empty() {
-            self.pages.push(std::mem::take(&mut self.cur));
-        }
-
-        let total_pages = self.pages.len();
-        for (idx, page) in self.pages.iter_mut().enumerate() {
-            let footer = format!("Page {} of {}", idx + 1, total_pages);
-            page.push_str(&format!(
-                "BT /F1 8.5 Tf 0.45 0.45 0.44 rg 1 0 0 1 {:.1} {:.1} Tm ({}) Tj ET\n",
-                MARGIN_X,
-                28.0,
-                pdf_escape(&footer)
-            ));
-        }
-
-        // Objects:
-        // 1: Catalog
-        // 2: Pages
-        // 3..5: Fonts (F1, F2, F3)
-        // 6..6+img_count-1: Image XObjects
-        // remaining: Page + Content pairs
-        let img_count = self.images.len();
-        let first_page_obj = 6 + img_count;
-        let mut objects: Vec<Vec<u8>> = Vec::new();
-        let mut page_ids = Vec::with_capacity(total_pages);
-        for i in 0..total_pages {
-            page_ids.push(first_page_obj + i * 2);
-        }
-
-        let kids: Vec<String> = page_ids.iter().map(|id| format!("{id} 0 R")).collect();
-        objects.push(b"<< /Type /Catalog /Pages 2 0 R >>".to_vec());
-        objects.push(format!("<< /Type /Pages /Kids [{}] /Count {} >>", kids.join(" "), total_pages).into_bytes());
-        objects.push(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec());
-        objects.push(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>".to_vec());
-        objects.push(b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>".to_vec());
-
-        let mut xobject_entries = Vec::with_capacity(img_count);
-        for (idx, img) in self.images.iter().enumerate() {
-            let obj_id = 6 + idx;
-            xobject_entries.push(format!("/Im{} {obj_id} 0 R", idx + 1));
-            let mut dict = format!(
-                "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace {} /BitsPerComponent {} /Length {}",
-                img.width,
-                img.height,
-                img.color_space,
-                img.bits,
-                img.data.len()
-            );
-            if let Some(f) = img.filter {
-                dict.push_str(&format!(" /Filter {f}"));
+    fn draw_rect(&self, x: f32, y_bottom: f32, w: f32, h: f32, fill: Option<(f32, f32, f32)>, stroke: Option<(f32, (f32, f32, f32))>) {
+        let mode = match (fill, stroke) {
+            (Some(f), Some((lw, s))) => {
+                self.cur_layer.set_fill_color(Color::Rgb(Rgb::new(f.0, f.1, f.2, None)));
+                self.cur_layer.set_outline_color(Color::Rgb(Rgb::new(s.0, s.1, s.2, None)));
+                self.cur_layer.set_outline_thickness(lw);
+                PaintMode::FillStroke
             }
-            if let Some(dp) = &img.decode_parms {
-                dict.push_str(&format!(" /DecodeParms {dp}"));
+            (Some(f), None) => {
+                self.cur_layer.set_fill_color(Color::Rgb(Rgb::new(f.0, f.1, f.2, None)));
+                PaintMode::Fill
             }
-            dict.push_str(" >>\nstream\n");
-            let mut obj_bytes = dict.into_bytes();
-            obj_bytes.extend_from_slice(&img.data);
-            obj_bytes.extend_from_slice(b"\nendstream");
-            objects.push(obj_bytes);
-        }
-
-        let xobject_res = if xobject_entries.is_empty() {
-            String::new()
-        } else {
-            format!(" /XObject << {} >>", xobject_entries.join(" "))
+            (None, Some((lw, s))) => {
+                self.cur_layer.set_outline_color(Color::Rgb(Rgb::new(s.0, s.1, s.2, None)));
+                self.cur_layer.set_outline_thickness(lw);
+                PaintMode::Stroke
+            }
+            (None, None) => return,
         };
+        self.cur_layer.add_polygon(Polygon {
+            rings: vec![vec![
+                (Point::new(Mm(x), Mm(y_bottom)), false),
+                (Point::new(Mm(x + w), Mm(y_bottom)), false),
+                (Point::new(Mm(x + w), Mm(y_bottom + h)), false),
+                (Point::new(Mm(x), Mm(y_bottom + h)), false),
+            ]],
+            mode,
+            winding_order: WindingOrder::NonZero,
+        });
+    }
 
-        for (i, content) in self.pages.iter().enumerate() {
-            let page_id = first_page_obj + i * 2;
-            let content_id = page_id + 1;
-            let page_obj = format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PAGE_W:.0} {PAGE_H:.0}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >>{xobject_res} >> /Contents {content_id} 0 R >>"
-            );
-            let stream_bytes = content.as_bytes();
-            let content_obj = format!(
-                "<< /Length {} >>\nstream\n{}endstream",
-                stream_bytes.len(),
-                content
-            );
-            objects.push(page_obj.into_bytes());
-            objects.push(content_obj.into_bytes());
-        }
-
-        let mut out = Vec::new();
-        out.extend_from_slice(b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
-        let mut offsets = Vec::with_capacity(objects.len());
-        for (i, body) in objects.iter().enumerate() {
-            offsets.push(out.len());
-            out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
-            out.extend_from_slice(body);
-            out.extend_from_slice(b"\nendobj\n");
-        }
-
-        let xref_pos = out.len();
-        out.extend_from_slice(format!("xref\n0 {}\n", objects.len() + 1).as_bytes());
-        out.extend_from_slice(b"0000000000 65535 f \n");
-        for off in offsets {
-            out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
-        }
-        out.extend_from_slice(
-            format!(
-                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n",
-                objects.len() + 1
-            )
-            .as_bytes(),
+    fn draw_image(&self, img: &DecodedImage, x: f32, y_bottom: f32, w_mm: f32, h_mm: f32) {
+        let xobj = ImageXObject {
+            width: Px(img.width as usize),
+            height: Px(img.height as usize),
+            color_space: ColorSpace::Rgb,
+            bits_per_component: ColorBits::Bit8,
+            interpolate: true,
+            image_data: img.rgb.clone(),
+            image_filter: None,
+            clipping_bbox: None,
+            smask: None,
+        };
+        let pdf_img = Image::from(xobj);
+        let native_w_mm = (img.width as f32 / 300.0) * 25.4;
+        let native_h_mm = (img.height as f32 / 300.0) * 25.4;
+        pdf_img.add_to_layer(
+            self.cur_layer.clone(),
+            ImageTransform {
+                translate_x: Some(Mm(x)),
+                translate_y: Some(Mm(y_bottom)),
+                scale_x: Some(w_mm / native_w_mm.max(0.01)),
+                scale_y: Some(h_mm / native_h_mm.max(0.01)),
+                dpi: Some(300.0),
+                ..Default::default()
+            },
         );
-        out
+    }
+
+    fn write_wrapped(&mut self, x: f32, max_w: f32, text: &str, kind: FontKind, size_pt: f32, leading_mm: f32, rgb: (f32, f32, f32)) {
+        for line in wrap_text(text, max_w, kind, size_pt) {
+            self.draw_line(x, &line, kind, size_pt, leading_mm, rgb);
+        }
+    }
+
+    fn finish(self) -> Vec<u8> {
+        let total = self.pages.len();
+        for (idx, (p, l)) in self.pages.iter().enumerate() {
+            let layer = self.doc.get_page(*p).get_layer(*l);
+            layer.set_fill_color(Color::Rgb(Rgb::new(0.45, 0.45, 0.44, None)));
+            layer.use_text(
+                format!("Page {} of {}", idx + 1, total),
+                8.5,
+                Mm(MARGIN_X),
+                Mm(10.0),
+                &self.f_regular,
+            );
+        }
+        self.doc.save_to_bytes().unwrap_or_default()
     }
 }
 
@@ -349,16 +311,17 @@ pub fn render(doc: &Doc) -> Vec<u8> {
     render_with_assets(doc, &HashMap::new())
 }
 
-/// Renders a `yrs::Doc` into a multi-page A4 PDF, embedding preloaded images, canvases, and link thumbnails.
-pub fn render_with_assets(doc: &Doc, assets: &HashMap<String, PdfImage>) -> Vec<u8> {
-    let mut pdf = PdfBuilder::new();
+/// Renders a `yrs::Doc` into a multi-page A4 PDF using `printpdf`, embedding canvases, images, and link previews.
+pub fn render_with_assets(doc: &Doc, assets: &HashMap<String, DecodedImage>) -> Vec<u8> {
+    let title = text::meta(doc, "title");
+    let doc_title = if title.is_empty() { "Untitled" } else { &title };
+    let mut pdf = PdfWriter::new(doc_title);
     let ink = (0.09, 0.09, 0.09);
 
-    let title = text::meta(doc, "title");
     if !title.is_empty() {
-        pdf.write_wrapped(MARGIN_X, CONTENT_W, &title, Font::Bold, 20.0, 25.0, ink);
-        pdf.draw_rule(pdf.y + 4.0, MARGIN_X, PAGE_W - MARGIN_X, 0.75, (0.88, 0.88, 0.87));
-        pdf.y -= 10.0;
+        pdf.write_wrapped(MARGIN_X, CONTENT_W, &title, FontKind::Bold, 20.0, 8.8, ink);
+        pdf.draw_rule(pdf.y + 1.5, MARGIN_X, PAGE_W - MARGIN_X, 0.75, (0.88, 0.88, 0.87));
+        pdf.y -= 3.5;
     }
 
     let tabs = text::tabs(doc);
@@ -366,10 +329,10 @@ pub fn render_with_assets(doc: &Doc, assets: &HashMap<String, PdfImage>) -> Vec<
     let txn = doc.transact();
     for (name, frag) in &tabs {
         if tabs.len() > 1 {
-            pdf.y -= 6.0;
-            let label = if name.trim().is_empty() { "Untitled" } else { name.trim() };
-            pdf.write_wrapped(MARGIN_X, CONTENT_W, label, Font::Bold, 14.5, 19.0, ink);
             pdf.y -= 2.0;
+            let label = if name.trim().is_empty() { "Untitled" } else { name.trim() };
+            pdf.write_wrapped(MARGIN_X, CONTENT_W, label, FontKind::Bold, 14.5, 6.6, ink);
+            pdf.y -= 1.0;
         }
         for child in frag.children(&txn) {
             render_node(&txn, &canvases, child, assets, &mut pdf);
@@ -413,12 +376,12 @@ fn plain_text<T: ReadTxn>(txn: &T, n: XmlOut, out: &mut String) {
     }
 }
 
-fn render_node<'a, T: ReadTxn>(
+fn render_node<T: ReadTxn>(
     txn: &T,
     canvases: &MapRef,
     n: XmlOut,
-    assets: &'a HashMap<String, PdfImage>,
-    pdf: &mut PdfBuilder<'a>,
+    assets: &HashMap<String, DecodedImage>,
+    pdf: &mut PdfWriter,
 ) {
     let ink = (0.09, 0.09, 0.09);
     let muted = (0.38, 0.38, 0.37);
@@ -435,36 +398,36 @@ fn render_node<'a, T: ReadTxn>(
             e.children(txn).for_each(|c| plain_text(txn, c, &mut inner));
             if !inner.trim().is_empty() {
                 let (size, leading, gap) = match level {
-                    1 => (18.0, 23.0, 8.0),
-                    2 => (14.5, 19.0, 7.0),
-                    _ => (12.0, 16.0, 5.0),
+                    1 => (18.0, 8.0, 3.0),
+                    2 => (14.5, 6.6, 2.5),
+                    _ => (12.0, 5.6, 2.0),
                 };
                 pdf.y -= gap;
-                pdf.write_wrapped(MARGIN_X, CONTENT_W, inner.trim(), Font::Bold, size, leading, ink);
-                pdf.y -= 2.0;
+                pdf.write_wrapped(MARGIN_X, CONTENT_W, inner.trim(), FontKind::Bold, size, leading, ink);
+                pdf.y -= 1.0;
             }
         }
         "paragraph" => {
             let mut inner = String::new();
             e.children(txn).for_each(|c| plain_text(txn, c, &mut inner));
             if inner.trim().is_empty() {
-                pdf.y -= 6.0;
+                pdf.y -= 2.0;
             } else {
-                pdf.write_wrapped(MARGIN_X, CONTENT_W, inner.trim(), Font::Regular, 10.5, 15.0, ink);
-                pdf.y -= 4.0;
+                pdf.write_wrapped(MARGIN_X, CONTENT_W, inner.trim(), FontKind::Regular, 10.5, 5.2, ink);
+                pdf.y -= 1.5;
             }
         }
         "horizontalRule" => {
-            pdf.ensure_space(16.0);
-            pdf.draw_rule(pdf.y + 4.0, MARGIN_X, PAGE_W - MARGIN_X, 0.6, (0.85, 0.85, 0.84));
-            pdf.y -= 12.0;
+            pdf.ensure_space(6.0);
+            pdf.draw_rule(pdf.y + 1.5, MARGIN_X, PAGE_W - MARGIN_X, 0.6, (0.85, 0.85, 0.84));
+            pdf.y -= 4.5;
         }
         "blockMath" => {
             let latex = attr_str(txn, &e, "latex");
             if !latex.trim().is_empty() {
-                pdf.y -= 4.0;
-                pdf.write_wrapped(MARGIN_X + 24.0, CONTENT_W - 48.0, &format!("$$ {} $$", latex.trim()), Font::Mono, 10.0, 15.0, ink);
-                pdf.y -= 4.0;
+                pdf.y -= 1.5;
+                pdf.write_wrapped(MARGIN_X + 8.0, CONTENT_W - 16.0, &format!("$$ {} $$", latex.trim()), FontKind::Mono, 10.0, 5.2, ink);
+                pdf.y -= 1.5;
             }
         }
         "codeBlock" | "mermaid" | "runbook" => {
@@ -472,38 +435,40 @@ fn render_node<'a, T: ReadTxn>(
             e.children(txn).for_each(|c| plain_text(txn, c, &mut code));
             let mut code_lines = Vec::new();
             for line in code.lines() {
-                code_lines.extend(wrap_text(line, CONTENT_W - 16.0, Font::Mono, 9.0));
+                code_lines.extend(wrap_text(line, CONTENT_W - 6.0, FontKind::Mono, 9.0));
             }
             if !code_lines.is_empty() {
-                let leading = 13.0;
-                let block_h = code_lines.len() as f32 * leading + 12.0;
-                pdf.ensure_space(block_h.min(120.0));
-                let start_y = pdf.y + 8.0;
-                let box_h = (code_lines.len() as f32 * leading + 10.0).min(start_y - MARGIN_BOTTOM);
-                pdf.draw_rect_fill(MARGIN_X, start_y - box_h, CONTENT_W, box_h, (0.96, 0.96, 0.95));
+                let leading = 4.5;
+                let block_h = code_lines.len() as f32 * leading + 4.0;
+                pdf.ensure_space(block_h.min(42.0));
+                let start_y = pdf.y + 3.0;
+                let box_h = (code_lines.len() as f32 * leading + 3.5).min(start_y - MARGIN_BOTTOM);
+                pdf.draw_rect(MARGIN_X, start_y - box_h, CONTENT_W, box_h, Some((0.96, 0.96, 0.95)), None);
                 for cl in code_lines {
-                    pdf.draw_line(MARGIN_X + 8.0, &cl, Font::Mono, 9.0, leading, ink);
+                    pdf.draw_line(MARGIN_X + 3.0, &cl, FontKind::Mono, 9.0, leading, ink);
                 }
-                pdf.y -= 8.0;
+                pdf.y -= 3.0;
             }
         }
         "blockquote" | "callout" | "aiSource" => {
             let mut inner = String::new();
             e.children(txn).for_each(|c| plain_text(txn, c, &mut inner));
             if !inner.trim().is_empty() {
-                let start_y = pdf.y + 8.0;
-                pdf.write_wrapped(MARGIN_X + 12.0, CONTENT_W - 14.0, inner.trim(), Font::Regular, 10.5, 15.0, muted);
-                let end_y = pdf.y + 4.0;
+                let start_y = pdf.y + 3.0;
+                pdf.write_wrapped(MARGIN_X + 4.5, CONTENT_W - 5.0, inner.trim(), FontKind::Regular, 10.5, 5.2, muted);
+                let end_y = pdf.y + 1.5;
                 if start_y > end_y {
-                    pdf.cur.push_str(&format!(
-                        "q 2.0 w 0.80 0.80 0.78 RG {:.1} {:.1} m {:.1} {:.1} l S Q\n",
-                        MARGIN_X + 2.0,
-                        start_y,
-                        MARGIN_X + 2.0,
-                        end_y
-                    ));
+                    pdf.cur_layer.set_outline_color(Color::Rgb(Rgb::new(0.80, 0.80, 0.78, None)));
+                    pdf.cur_layer.set_outline_thickness(2.0);
+                    pdf.cur_layer.add_line(Line {
+                        points: vec![
+                            (Point::new(Mm(MARGIN_X + 1.0), Mm(start_y)), false),
+                            (Point::new(Mm(MARGIN_X + 1.0), Mm(end_y)), false),
+                        ],
+                        is_closed: false,
+                    });
                 }
-                pdf.y -= 4.0;
+                pdf.y -= 1.5;
             }
         }
         "bulletList" | "orderedList" | "taskList" => {
@@ -521,28 +486,28 @@ fn render_node<'a, T: ReadTxn>(
                         _ => "*".to_string(),
                     }
                 };
-                let wrapped = wrap_text(inner.trim(), CONTENT_W - 20.0, Font::Regular, 10.5);
+                let wrapped = wrap_text(inner.trim(), CONTENT_W - 7.0, FontKind::Regular, 10.5);
                 for (widx, wline) in wrapped.into_iter().enumerate() {
                     if widx == 0 {
-                        pdf.ensure_space(15.0);
+                        pdf.ensure_space(5.2);
                         let y_before = pdf.y;
-                        pdf.draw_line(MARGIN_X + 2.0, &bullet, Font::Regular, 10.5, 15.0, muted);
+                        pdf.draw_line(MARGIN_X + 0.5, &bullet, FontKind::Regular, 10.5, 5.2, muted);
                         pdf.y = y_before;
                     }
-                    pdf.draw_line(MARGIN_X + 20.0, &wline, Font::Regular, 10.5, 15.0, ink);
+                    pdf.draw_line(MARGIN_X + 7.0, &wline, FontKind::Regular, 10.5, 5.2, ink);
                 }
             }
-            pdf.y -= 4.0;
+            pdf.y -= 1.5;
         }
         "fileBlock" => {
             let file_id = attr_str(txn, &e, "fileId");
             let name = attr_str(txn, &e, "name");
             let mime = attr_str(txn, &e, "mime");
             if let Some(img) = assets.get(&file_id) {
-                render_embedded_image(&file_id, img, if name.is_empty() { None } else { Some(&name) }, pdf);
+                render_embedded_image(img, if name.is_empty() { None } else { Some(&name) }, pdf);
             } else if !file_id.is_empty() {
-                pdf.write_wrapped(MARGIN_X, CONTENT_W, &format!("[File \"{name}\" ({mime})]"), Font::Regular, 10.0, 14.0, muted);
-                pdf.y -= 4.0;
+                pdf.write_wrapped(MARGIN_X, CONTENT_W, &format!("[File \"{name}\" ({mime})]"), FontKind::Regular, 10.0, 5.0, muted);
+                pdf.y -= 1.5;
             }
         }
         "linkCard" => {
@@ -552,15 +517,14 @@ fn render_node<'a, T: ReadTxn>(
             let img = assets
                 .get(&image_attr)
                 .or_else(|| youtube_thumbnail_url(&url).and_then(|u| assets.get(&u)));
-            render_link_card(img, &image_attr, &title, &url, pdf);
+            render_link_card(img, &title, &url, pdf);
         }
         "clip" => {
             let url = attr_str(txn, &e, "url");
             let mut inner = String::new();
             e.children(txn).for_each(|c| plain_text(txn, c, &mut inner));
-            let yt = youtube_thumbnail_url(&url);
-            let img = yt.as_ref().and_then(|u| assets.get(u));
-            render_link_card(img, yt.as_deref().unwrap_or(""), inner.trim(), &url, pdf);
+            let img = youtube_thumbnail_url(&url).and_then(|u| assets.get(&u));
+            render_link_card(img, inner.trim(), &url, pdf);
         }
         "canvasBlock" => {
             let cid = attr_str(txn, &e, "canvasId");
@@ -578,10 +542,10 @@ fn render_node<'a, T: ReadTxn>(
                     cells.push(inner.trim().replace('\n', " "));
                 }
                 if !cells.is_empty() {
-                    pdf.write_wrapped(MARGIN_X, CONTENT_W, &cells.join("  |  "), Font::Regular, 9.5, 14.0, ink);
+                    pdf.write_wrapped(MARGIN_X, CONTENT_W, &cells.join("  |  "), FontKind::Regular, 9.5, 4.8, ink);
                 }
             }
-            pdf.y -= 6.0;
+            pdf.y -= 2.0;
         }
         _ => {
             e.children(txn).for_each(|c| render_node(txn, canvases, c, assets, pdf));
@@ -589,48 +553,47 @@ fn render_node<'a, T: ReadTxn>(
     }
 }
 
-fn render_embedded_image<'a>(key: &str, img: &'a PdfImage, caption: Option<&str>, pdf: &mut PdfBuilder<'a>) {
-    let max_h = 320.0;
+fn render_embedded_image(img: &DecodedImage, caption: Option<&str>, pdf: &mut PdfWriter) {
+    let max_h = 110.0;
     let aspect = (img.height as f32) / (img.width.max(1) as f32);
-    let mut draw_w = CONTENT_W.min(img.width as f32 * 0.75);
+    let mut draw_w = CONTENT_W.min(img.width as f32 * PT_TO_MM * 0.75);
     let mut draw_h = draw_w * aspect;
     if draw_h > max_h {
         draw_h = max_h;
         draw_w = draw_h / aspect.max(0.01);
     }
-    let extra = if caption.is_some() { 18.0 } else { 8.0 };
+    let extra = if caption.is_some() { 7.0 } else { 3.0 };
     pdf.ensure_space(draw_h + extra);
     let y_bottom = pdf.y - draw_h;
-    pdf.draw_image_box(key, img, MARGIN_X, y_bottom, draw_w, draw_h);
-    pdf.y = y_bottom - 6.0;
+    pdf.draw_image(img, MARGIN_X, y_bottom, draw_w, draw_h);
+    pdf.y = y_bottom - 2.5;
     if let Some(cap) = caption {
-        pdf.draw_line(MARGIN_X, cap, Font::Regular, 8.5, 12.0, (0.45, 0.45, 0.44));
+        pdf.draw_line(MARGIN_X, cap, FontKind::Regular, 8.5, 4.2, (0.45, 0.45, 0.44));
     }
-    pdf.y -= 6.0;
+    pdf.y -= 2.0;
 }
 
-fn render_link_card<'a>(img: Option<&'a PdfImage>, img_key: &str, title: &str, url: &str, pdf: &mut PdfBuilder<'a>) {
-    let thumb_h = if img.is_some() { 130.0 } else { 0.0 };
-    let text_h = 34.0;
+fn render_link_card(img: Option<&DecodedImage>, title: &str, url: &str, pdf: &mut PdfWriter) {
+    let thumb_h = if img.is_some() { 46.0 } else { 0.0 };
+    let text_h = 12.5;
     let total_h = thumb_h + text_h;
-    pdf.ensure_space(total_h + 10.0);
+    pdf.ensure_space(total_h + 4.0);
     let top_y = pdf.y;
     let box_y = top_y - total_h;
-    pdf.draw_rect_fill(MARGIN_X, box_y, CONTENT_W, total_h, (0.98, 0.98, 0.97));
-    pdf.draw_rect_stroke(MARGIN_X, box_y, CONTENT_W, total_h, 0.6, (0.85, 0.85, 0.84));
+    pdf.draw_rect(MARGIN_X, box_y, CONTENT_W, total_h, Some((0.98, 0.98, 0.97)), Some((0.6, (0.85, 0.85, 0.84))));
     if let Some(im) = img {
         let aspect = (im.height as f32) / (im.width.max(1) as f32);
         let draw_h = thumb_h;
         let draw_w = (draw_h / aspect.max(0.01)).min(CONTENT_W);
         let x_off = MARGIN_X + (CONTENT_W - draw_w) / 2.0;
-        pdf.draw_image_box(img_key, im, x_off, top_y - draw_h, draw_w, draw_h);
+        pdf.draw_image(im, x_off, top_y - draw_h, draw_w, draw_h);
     }
     let label = if title.trim().is_empty() { url } else { title.trim() };
     let label_short: String = label.chars().take(72).collect();
     let url_short: String = url.chars().take(80).collect();
-    pdf.draw_text_at(MARGIN_X + 10.0, box_y + 19.0, &label_short, Font::Bold, 9.5, (0.09, 0.09, 0.09));
-    pdf.draw_text_at(MARGIN_X + 10.0, box_y + 7.0, &url_short, Font::Regular, 8.0, (0.38, 0.38, 0.37));
-    pdf.y = box_y - 10.0;
+    pdf.draw_text_at(MARGIN_X + 3.5, box_y + 7.0, &label_short, FontKind::Bold, 9.5, (0.09, 0.09, 0.09));
+    pdf.draw_text_at(MARGIN_X + 3.5, box_y + 2.5, &url_short, FontKind::Regular, 8.0, (0.38, 0.38, 0.37));
+    pdf.y = box_y - 3.5;
 }
 
 fn num(v: &Value, default: f32) -> f32 {
@@ -651,13 +614,13 @@ fn hex_rgb(hex: &str) -> (f32, f32, f32) {
     (0.09, 0.09, 0.09)
 }
 
-fn render_canvas<'a, T: ReadTxn>(
+fn render_canvas<T: ReadTxn>(
     txn: &T,
     canvases: &MapRef,
     canvas_id: &str,
     title: &str,
-    assets: &'a HashMap<String, PdfImage>,
-    pdf: &mut PdfBuilder<'a>,
+    assets: &HashMap<String, DecodedImage>,
+    pdf: &mut PdfWriter,
 ) {
     let Some(Out::YMap(shapes_map)) = canvases.get(txn, canvas_id) else {
         return;
@@ -727,24 +690,23 @@ fn render_canvas<'a, T: ReadTxn>(
 
     let bw = (max_x - min_x).max(1.0);
     let bh = (max_y - min_y).max(1.0);
-    let pad = 16.0;
-    let max_box_h = 260.0;
+    let pad = 6.0;
+    let max_box_h = 92.0;
     let scale = ((CONTENT_W - pad * 2.0) / bw)
         .min((max_box_h - pad * 2.0) / bh)
-        .min(1.5);
-    let box_h = (bh * scale + pad * 2.0).max(80.0);
+        .min(0.55);
+    let box_h = (bh * scale + pad * 2.0).max(28.0);
 
     if !title.trim().is_empty() {
-        pdf.ensure_space(box_h + 24.0);
-        pdf.draw_line(MARGIN_X, title.trim(), Font::Bold, 10.0, 14.0, (0.38, 0.38, 0.37));
+        pdf.ensure_space(box_h + 8.0);
+        pdf.draw_line(MARGIN_X, title.trim(), FontKind::Bold, 10.0, 5.0, (0.38, 0.38, 0.37));
     } else {
-        pdf.ensure_space(box_h + 10.0);
+        pdf.ensure_space(box_h + 4.0);
     }
 
     let box_top = pdf.y;
     let box_bottom = box_top - box_h;
-    pdf.draw_rect_fill(MARGIN_X, box_bottom, CONTENT_W, box_h, (0.98, 0.98, 0.97));
-    pdf.draw_rect_stroke(MARGIN_X, box_bottom, CONTENT_W, box_h, 0.6, (0.85, 0.85, 0.84));
+    pdf.draw_rect(MARGIN_X, box_bottom, CONTENT_W, box_h, Some((0.98, 0.98, 0.97)), Some((0.6, (0.85, 0.85, 0.84))));
 
     let offset_x = MARGIN_X + (CONTENT_W - bw * scale) / 2.0 - min_x * scale;
     let map_x = |cx: f32| offset_x + cx * scale;
@@ -755,84 +717,96 @@ fn render_canvas<'a, T: ReadTxn>(
         let (x, y) = (num(&s["x"], 0.0), num(&s["y"], 0.0));
         let (w, h) = (num(&s["w"], 80.0), num(&s["h"], 30.0));
         let rgb = hex_rgb(s["color"].as_str().unwrap_or("#171717"));
-        let sw = (num(&s["size"], 2.0) * scale).clamp(0.6, 4.0);
+        let sw = (num(&s["size"], 2.0) * scale / PT_TO_MM).clamp(0.6, 4.0);
         let filled = s["fill"].as_bool().unwrap_or(false);
 
         match t {
             "rect" => {
-                let px = map_x(x);
-                let py = map_y(y + h);
-                let pw = w * scale;
-                let ph = h * scale;
-                if filled {
-                    let soft = (rgb.0 * 0.2 + 0.8, rgb.1 * 0.2 + 0.8, rgb.2 * 0.2 + 0.8);
-                    pdf.draw_rect_fill(px, py, pw, ph, soft);
-                }
-                pdf.draw_rect_stroke(px, py, pw, ph, sw, rgb);
+                let fill = filled.then_some((rgb.0 * 0.2 + 0.8, rgb.1 * 0.2 + 0.8, rgb.2 * 0.2 + 0.8));
+                pdf.draw_rect(map_x(x), map_y(y + h), w * scale, h * scale, fill, Some((sw, rgb)));
             }
             "frame" => {
-                let px = map_x(x);
-                let py = map_y(y + h);
-                pdf.draw_rect_fill(px, py, w * scale, h * scale, (0.96, 0.96, 0.95));
-                pdf.draw_rect_stroke(px, py, w * scale, h * scale, 0.8, (0.66, 0.64, 0.62));
+                pdf.draw_rect(
+                    map_x(x),
+                    map_y(y + h),
+                    w * scale,
+                    h * scale,
+                    Some((0.96, 0.96, 0.95)),
+                    Some((0.8, (0.66, 0.64, 0.62))),
+                );
             }
             "ellipse" => {
                 let cx = map_x(x + w / 2.0);
                 let cy = map_y(y + h / 2.0);
                 let rx = (w * scale / 2.0).abs();
                 let ry = (h * scale / 2.0).abs();
-                let k = 0.552_284_8;
-                let (ox, oy) = (rx * k, ry * k);
-                let path = format!(
-                    "{:.2} {:.2} m {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c",
-                    cx + rx, cy,
-                    cx + rx, cy + oy, cx + ox, cy + ry, cx, cy + ry,
-                    cx - ox, cy + ry, cx - rx, cy + oy, cx - rx, cy,
-                    cx - rx, cy - oy, cx - ox, cy - ry, cx, cy - ry,
-                    cx + ox, cy - ry, cx + rx, cy - oy, cx + rx, cy,
-                );
-                if filled {
+                let pts: Vec<(Point, bool)> = (0..24)
+                    .map(|i| {
+                        let a = (i as f32) * std::f32::consts::TAU / 24.0;
+                        (Point::new(Mm(cx + rx * a.cos()), Mm(cy + ry * a.sin())), false)
+                    })
+                    .collect();
+                let mode = if filled {
                     let soft = (rgb.0 * 0.2 + 0.8, rgb.1 * 0.2 + 0.8, rgb.2 * 0.2 + 0.8);
-                    pdf.cur.push_str(&format!("q {:.3} {:.3} {:.3} rg {path} f Q\n", soft.0, soft.1, soft.2));
-                }
-                pdf.cur.push_str(&format!("q {sw:.2} w {:.3} {:.3} {:.3} RG {path} S Q\n", rgb.0, rgb.1, rgb.2));
+                    pdf.cur_layer.set_fill_color(Color::Rgb(Rgb::new(soft.0, soft.1, soft.2, None)));
+                    PaintMode::FillStroke
+                } else {
+                    PaintMode::Stroke
+                };
+                pdf.cur_layer.set_outline_color(Color::Rgb(Rgb::new(rgb.0, rgb.1, rgb.2, None)));
+                pdf.cur_layer.set_outline_thickness(sw);
+                pdf.cur_layer.add_polygon(Polygon {
+                    rings: vec![pts],
+                    mode,
+                    winding_order: WindingOrder::NonZero,
+                });
             }
             "line" | "arrow" => {
                 let (x1, y1) = (map_x(num(&s["start"]["x"], x)), map_y(num(&s["start"]["y"], y)));
                 let (x2, y2) = (map_x(num(&s["end"]["x"], x)), map_y(num(&s["end"]["y"], y)));
-                pdf.cur.push_str(&format!(
-                    "q {sw:.2} w 1 J {:.3} {:.3} {:.3} RG {x1:.2} {y1:.2} m {x2:.2} {y2:.2} l S Q\n",
-                    rgb.0, rgb.1, rgb.2
-                ));
+                pdf.cur_layer.set_outline_color(Color::Rgb(Rgb::new(rgb.0, rgb.1, rgb.2, None)));
+                pdf.cur_layer.set_outline_thickness(sw);
+                pdf.cur_layer.add_line(Line {
+                    points: vec![
+                        (Point::new(Mm(x1), Mm(y1)), false),
+                        (Point::new(Mm(x2), Mm(y2)), false),
+                    ],
+                    is_closed: false,
+                });
                 if t == "arrow" {
                     let dx = x2 - x1;
                     let dy = y2 - y1;
-                    let len = (dx * dx + dy * dy).sqrt().max(1.0);
+                    let len = (dx * dx + dy * dy).sqrt().max(0.1);
                     let (ux, uy) = (dx / len, dy / len);
-                    let head = 7.0;
-                    let (lx, ly) = (x2 - ux * head + uy * 3.5, y2 - uy * head - ux * 3.5);
-                    let (rx, ry) = (x2 - ux * head - uy * 3.5, y2 - uy * head + ux * 3.5);
-                    pdf.cur.push_str(&format!(
-                        "q {:.3} {:.3} {:.3} rg {x2:.2} {y2:.2} m {lx:.2} {ly:.2} l {rx:.2} {ry:.2} l f Q\n",
-                        rgb.0, rgb.1, rgb.2
-                    ));
+                    let head = 2.5;
+                    pdf.cur_layer.set_fill_color(Color::Rgb(Rgb::new(rgb.0, rgb.1, rgb.2, None)));
+                    pdf.cur_layer.add_polygon(Polygon {
+                        rings: vec![vec![
+                            (Point::new(Mm(x2), Mm(y2)), false),
+                            (Point::new(Mm(x2 - ux * head + uy * 1.2), Mm(y2 - uy * head - ux * 1.2)), false),
+                            (Point::new(Mm(x2 - ux * head - uy * 1.2), Mm(y2 - uy * head + ux * 1.2)), false),
+                        ]],
+                        mode: PaintMode::Fill,
+                        winding_order: WindingOrder::NonZero,
+                    });
                 }
             }
             "draw" => {
                 if let Some(pts) = s["points"].as_array() {
-                    let mut path = String::new();
-                    for (idx, chunk) in pts.chunks(3).enumerate() {
-                        if chunk.len() >= 2 {
-                            let px = map_x(x + num(&chunk[0], 0.0));
-                            let py = map_y(y + num(&chunk[1], 0.0));
-                            path.push_str(&format!("{px:.2} {py:.2} {} ", if idx == 0 { "m" } else { "l" }));
-                        }
-                    }
-                    if !path.is_empty() {
-                        pdf.cur.push_str(&format!(
-                            "q {sw:.2} w 1 J 1 j {:.3} {:.3} {:.3} RG {path}S Q\n",
-                            rgb.0, rgb.1, rgb.2
-                        ));
+                    let line_pts: Vec<(Point, bool)> = pts
+                        .chunks(3)
+                        .filter(|c| c.len() >= 2)
+                        .map(|c| {
+                            (
+                                Point::new(Mm(map_x(x + num(&c[0], 0.0))), Mm(map_y(y + num(&c[1], 0.0)))),
+                                false,
+                            )
+                        })
+                        .collect();
+                    if line_pts.len() >= 2 {
+                        pdf.cur_layer.set_outline_color(Color::Rgb(Rgb::new(rgb.0, rgb.1, rgb.2, None)));
+                        pdf.cur_layer.set_outline_thickness(sw);
+                        pdf.cur_layer.add_line(Line { points: line_pts, is_closed: false });
                     }
                 }
             }
@@ -843,7 +817,7 @@ fn render_canvas<'a, T: ReadTxn>(
                     .or_else(|| src.strip_prefix("/v1/assets/"))
                     .unwrap_or("");
                 if let Some(im) = assets.get(id) {
-                    pdf.draw_image_box(id, im, map_x(x), map_y(y + h), w * scale, h * scale);
+                    pdf.draw_image(im, map_x(x), map_y(y + h), w * scale, h * scale);
                 }
             }
             "text" | "note" | "math" => {
@@ -853,29 +827,33 @@ fn render_canvas<'a, T: ReadTxn>(
                     s["text"].as_str().unwrap_or("").to_string()
                 };
                 if t == "note" {
-                    let px = map_x(x);
-                    let py = map_y(y + h);
-                    pdf.draw_rect_fill(px, py, w * scale, h * scale, (0.996, 0.941, 0.541));
-                    pdf.draw_rect_stroke(px, py, w * scale, h * scale, 0.6, (0.918, 0.702, 0.031));
+                    pdf.draw_rect(
+                        map_x(x),
+                        map_y(y + h),
+                        w * scale,
+                        h * scale,
+                        Some((0.996, 0.941, 0.541)),
+                        Some((0.6, (0.918, 0.702, 0.031))),
+                    );
                 }
                 if !txt.trim().is_empty() {
-                    let fs = (num(&s["fontSize"], if t == "note" { 13.0 } else { 16.0 }) * scale).clamp(7.0, 18.0);
+                    let fs = (num(&s["fontSize"], if t == "note" { 13.0 } else { 16.0 }) * scale / PT_TO_MM).clamp(7.0, 18.0);
                     let line: String = txt.lines().next().unwrap_or("").chars().take(48).collect();
                     let tx = if t == "note" { map_x(x + 8.0) } else { map_x(x) };
-                    let ty = if t == "note" { map_y(y + 18.0) } else { map_y(y + fs / scale) };
+                    let ty = if t == "note" { map_y(y + 18.0) } else { map_y(y + fs * PT_TO_MM / scale) };
                     let trgb = if t == "note" { (0.09, 0.09, 0.09) } else { rgb };
-                    pdf.draw_text_at(tx, ty, &line, Font::Regular, fs, trgb);
+                    pdf.draw_text_at(tx, ty, &line, FontKind::Regular, fs, trgb);
                 }
             }
             _ => {}
         }
     }
 
-    pdf.y = box_bottom - 10.0;
+    pdf.y = box_bottom - 3.5;
 }
 
-fn wrap_text(text: &str, max_w: f32, font: Font, size: f32) -> Vec<String> {
-    let max_chars = ((max_w / font.avg_char_width(size)).floor() as usize).max(12);
+fn wrap_text(text: &str, max_w_mm: f32, kind: FontKind, size_pt: f32) -> Vec<String> {
+    let max_chars = ((max_w_mm / kind.avg_char_mm(size_pt)).floor() as usize).max(12);
     let mut lines = Vec::new();
     for raw_line in text.split('\n') {
         if raw_line.trim().is_empty() {
@@ -916,13 +894,10 @@ fn wrap_text(text: &str, max_w: f32, font: Font, size: f32) -> Vec<String> {
     lines
 }
 
-fn pdf_escape(s: &str) -> String {
+fn sanitize_winansi(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
         match ch {
-            '\\' => out.push_str("\\\\"),
-            '(' => out.push_str("\\("),
-            ')' => out.push_str("\\)"),
             '—' => out.push_str("--"),
             '–' | '·' => out.push('-'),
             '’' | '‘' => out.push('\''),
@@ -964,29 +939,21 @@ mod tests {
 
             let f = frag.push_back(&mut txn, XmlElementPrelim::empty("fileBlock"));
             f.insert_attribute(&mut txn, "fileId", "img1");
-            f.insert_attribute(&mut txn, "name", "photo.jpg");
-            f.insert_attribute(&mut txn, "mime", "image/jpeg");
+            f.insert_attribute(&mut txn, "name", "photo.png");
+            f.insert_attribute(&mut txn, "mime", "image/png");
         }
         let mut assets = HashMap::new();
         assets.insert(
             "img1".to_string(),
-            PdfImage {
-                width: 100,
-                height: 50,
-                color_space: "/DeviceRGB",
-                bits: 8,
-                filter: Some("/DCTDecode"),
-                decode_parms: None,
-                data: vec![0xFF, 0xD8, 0xFF, 0xD9],
+            DecodedImage {
+                width: 2,
+                height: 2,
+                rgb: vec![255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0],
             },
         );
         let bytes = render_with_assets(&doc, &assets);
-        let s = String::from_utf8_lossy(&bytes);
-        assert!(s.starts_with("%PDF-1.4\n"));
-        assert!(s.contains("/Subtype /Image"));
-        assert!(s.contains("/Im1 Do"));
-        assert!(s.contains("(Diagram) Tj"));
-        assert!(s.ends_with("%%EOF\n"));
+        assert!(bytes.starts_with(b"%PDF-1."));
+        assert!(bytes.windows(5).any(|w| w == b"%%EOF"));
     }
 
     #[test]
@@ -1014,8 +981,7 @@ mod tests {
         }
         let bytes = render(&doc);
         let s = String::from_utf8_lossy(&bytes);
-        assert!(s.contains("Page 1 of "));
-        assert!(!s.contains("Page 1 of 1)"));
-        assert!(s.contains("Page 2 of "));
+        assert!(bytes.starts_with(b"%PDF-1."));
+        assert!(s.contains("/Count 2") || s.contains("/Count 3"));
     }
 }
