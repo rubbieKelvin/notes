@@ -83,12 +83,15 @@ watch(store.shapes, (all) => {
   if (editingId.value && !all.has(editingId.value)) editingId.value = null
 })
 watch(selected, (s) => emit('selection', s.size))
+watch(tool, (t) => {
+  if (t !== 'select' && selected.value.size) selected.value = new Set()
+})
 
 // Restyling the selection follows the toolbar.
 function setStyle<K extends keyof typeof style>(k: K, v: (typeof style)[K]) {
   style[k] = v
   if (k === 'size') style.fontSize = fontSizeFor(v as number)
-  if (!selected.value.size) return
+  if (tool.value !== 'select' || !selected.value.size) return
   const patch: Record<string, Partial<Shape>> = {}
   for (const id of selected.value) {
     const s = store.shapes.value.get(id)!
