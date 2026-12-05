@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { HardDrive, LayoutGrid, LogOut, Monitor, Moon, Settings, Sun, Upload } from '@lucide/vue'
+import { BookOpen, HardDrive, LayoutGrid, LogOut, Monitor, Moon, Settings, Sun, Upload } from '@lucide/vue'
 import { onBeforeUnmount, ref } from 'vue'
 import { api, displayName, errorText, importMarkdownFile, type Me } from './api'
 import { toast } from './ui/feedback'
@@ -20,6 +20,7 @@ window.addEventListener('opennotes:settings', openSettings)
 onBeforeUnmount(() => window.removeEventListener('opennotes:settings', openSettings))
 
 const allNotes = () => location.assign('/notes')
+const docsSpaces = () => location.assign('/spaces')
 const files = () => location.assign('/files')
 const importInput = ref<HTMLInputElement>()
 
@@ -58,6 +59,7 @@ async function signOut() {
       </DropdownMenuLabel>
       <DropdownMenuSeparator />
       <DropdownMenuItem @select="allNotes"><LayoutGrid />All notes</DropdownMenuItem>
+      <DropdownMenuItem @select="docsSpaces"><BookOpen />Docs</DropdownMenuItem>
       <DropdownMenuItem @select="files"><HardDrive />Files</DropdownMenuItem>
       <DropdownMenuItem @select="importInput?.click()"><Upload />Import Markdown…</DropdownMenuItem>
       <DropdownMenuSub>

@@ -7,10 +7,13 @@ import NotesPage from './NotesPage.vue'
 import FilesPage from './FilesPage.vue'
 import PublicNote from './PublicNote.vue'
 import PublicProfile from './PublicProfile.vue'
+import SpacesPage from './SpacesPage.vue'
+import SpaceEditorPage from './SpaceEditorPage.vue'
+import DocsReaderPage from './DocsReaderPage.vue'
 import { Button } from '@/components/ui/button'
 import FeedbackHost from './ui/FeedbackHost.vue'
 
-type State = 'loading' | 'signed-out' | 'ready' | 'notes' | 'files' | 'no-access' | 'public-note' | 'public-profile' | 'error'
+type State = 'loading' | 'signed-out' | 'ready' | 'notes' | 'files' | 'spaces' | 'space-editor' | 'docs-reader' | 'no-access' | 'public-note' | 'public-profile' | 'error'
 const state = ref<State>('loading')
 const me = ref<Me>()
 const docs = ref<DocInfo[]>([])
@@ -19,6 +22,8 @@ const error = ref('')
 const linkError = ref('')
 // /public/@username[/<note id>] is readable without an account.
 const publicRoute = location.pathname.match(/^\/public\/@([a-z0-9_]{2,30})(?:\/([0-9a-f-]{36}))?\/?$/)
+const docsReaderRoute = location.pathname.match(/^\/docs\/@([a-z0-9_]{2,30})\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?\/?$/)
+const spaceEditorRoute = location.pathname.match(/^\/spaces\/([0-9a-f-]{36})(?:\/([0-9a-f-]{36}))?\/?$/)
 const here = location.pathname
 // /signin?next=<path>: a public reader signing in to react, then going back.
 const signinNext = (() => {
@@ -42,6 +47,7 @@ async function consumeSignInLink() {
 
 async function boot() {
   if (publicRoute) return void (state.value = publicRoute[2] ? 'public-note' : 'public-profile')
+  if (docsReaderRoute) return void (state.value = 'docs-reader')
   await consumeSignInLink()
   try {
     me.value = await api<Me>('/v1/me')
@@ -51,6 +57,8 @@ async function boot() {
     return void (state.value = 'error')
   }
   if (signinNext) return void location.assign(signinNext)
+  if (location.pathname === '/spaces') return void (state.value = 'spaces')
+  if (spaceEditorRoute) return void (state.value = 'space-editor')
   docs.value = await api<DocInfo[]>('/v1/docs')
   if (location.pathname === '/notes') return void (state.value = 'notes')
   if (location.pathname === '/files') return void (state.value = 'files')
@@ -83,9 +91,12 @@ onMounted(boot)
 <template>
   <PublicNote v-if="state === 'public-note' && publicRoute" :username="publicRoute[1]" :id="publicRoute[2]" />
   <PublicProfile v-else-if="state === 'public-profile' && publicRoute" :username="publicRoute[1]" />
+  <DocsReaderPage v-else-if="state === 'docs-reader' && docsReaderRoute" :username="docsReaderRoute[1]" :site-slug="docsReaderRoute[2]" :initial-page-slug="docsReaderRoute[3]" />
   <AuthView v-else-if="state === 'signed-out'" :link-error="linkError" :next="signinNext || here" :invited="!!wanted" @signed-in="boot" />
   <NotesPage v-else-if="state === 'notes' && me" :me="me" :docs="docs" />
   <FilesPage v-else-if="state === 'files' && me" :me="me" />
+  <SpacesPage v-else-if="state === 'spaces' && me" :me="me" />
+  <SpaceEditorPage v-else-if="state === 'space-editor' && me && spaceEditorRoute" :me="me" :space-id="spaceEditorRoute[1]" :initial-page-id="spaceEditorRoute[2]" />
   <DocPage v-else-if="state === 'ready' && me && doc" :key="doc.id" :me="me" :doc="doc" :docs="docs" />
   <main v-else-if="state === 'no-access' && me" class="grid min-h-screen place-items-center px-6">
     <div class="max-w-sm text-center" role="alert">

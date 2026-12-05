@@ -380,7 +380,12 @@ pub async fn get(
         "SELECT f.mime, f.name, f.size, (f.user_id = $2 OR EXISTS (
              SELECT 1 FROM file_refs r JOIN documents d ON d.id = r.doc_id
              LEFT JOIN doc_shares sh ON sh.doc_id = d.id AND sh.email = (SELECT email FROM users WHERE id = $2)
-             WHERE r.file_id = f.id AND (d.is_public OR d.user_id = $2 OR sh.role IS NOT NULL))) IS TRUE
+             LEFT JOIN spaces sp ON sp.id = d.space_id
+             LEFT JOIN space_shares ssh ON ssh.space_id = sp.id AND ssh.email = (SELECT email FROM users WHERE id = $2)
+             WHERE r.file_id = f.id AND (
+                 d.is_public OR d.user_id = $2 OR sh.role IS NOT NULL
+                 OR sp.is_public OR sp.user_id = $2 OR ssh.role IS NOT NULL
+             ))) IS TRUE
          FROM files f WHERE f.id = $1",
     )
     .bind(id)

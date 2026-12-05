@@ -10,6 +10,7 @@ mod inbox;
 mod links;
 mod mcp;
 mod share;
+mod spaces;
 mod sync;
 mod text;
 mod thumbnail;
@@ -25,7 +26,7 @@ use axum::{
     http::StatusCode,
     middleware,
     response::{IntoResponse, Response},
-    routing::{delete, get, post, put},
+    routing::{delete, get, patch, post, put},
 };
 use sqlx::PgPool;
 use std::{sync::Arc, time::Duration};
@@ -133,6 +134,17 @@ pub fn app(state: AppState) -> Router {
         .route("/v1/public/{handle}", get(share::profile))
         .route("/v1/public/{handle}/{id}", get(share::note))
         .route("/v1/public/{handle}/{id}/thumbnail", get(share::thumbnail))
+        .route("/v1/spaces", get(spaces::list).post(spaces::create))
+        .route("/v1/spaces/{id}", get(spaces::get).patch(spaces::update).delete(spaces::remove))
+        .route("/v1/spaces/{id}/shares", get(spaces::list_shares).post(spaces::invite_share))
+        .route("/v1/spaces/{id}/shares/{email}", delete(spaces::revoke_share))
+        .route("/v1/spaces/{id}/pages", post(spaces::create_page))
+        .route("/v1/spaces/{id}/pages/reorder", post(spaces::reorder_pages))
+        .route("/v1/spaces/{id}/pages/{page_id}", patch(spaces::update_page).delete(spaces::delete_page))
+        .route("/v1/spaces/{id}/publish", post(spaces::publish))
+        .route("/v1/spaces/{id}/versions/{version_id}", delete(spaces::delete_version))
+        .route("/v1/spaces/read/{handle}/{site_slug}", get(spaces::read))
+        .route("/v1/spaces/read/{handle}/{site_slug}/search", get(spaces::search))
         .route("/v1/sync/{id}", get(sync::connect))
         .route("/v1/notes/ingest", post(inbox::ingest))
         .route("/v1/links/preview", get(links::preview))

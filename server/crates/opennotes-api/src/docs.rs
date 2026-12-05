@@ -38,7 +38,7 @@ pub async fn list(State(s): State<AppState>, user: User) -> Res<Json<Vec<DocInfo
          FROM documents d
          JOIN users o ON o.id = d.user_id
          LEFT JOIN doc_shares sh ON sh.doc_id = d.id AND sh.email = (SELECT email FROM users WHERE id = $1)
-         WHERE d.user_id = $1 OR sh.email IS NOT NULL
+         WHERE d.space_id IS NULL AND (d.user_id = $1 OR sh.email IS NOT NULL)
          ORDER BY d.updated_at DESC",
     )
     .bind(user.id)
@@ -70,8 +70,14 @@ pub async fn tabs(State(s): State<AppState>, user: User, Path(id): Path<Uuid>) -
 /// "owner", "edit" or "view" for a note the user may open; None otherwise.
 pub async fn access(s: &AppState, user: Uuid, doc: Uuid) -> Res<Option<String>> {
     Ok(sqlx::query_scalar(
-        "SELECT CASE WHEN d.user_id = $2 THEN 'owner' ELSE sh.role END
-         FROM documents d LEFT JOIN doc_shares sh ON sh.doc_id = d.id AND sh.email = (SELECT email FROM users WHERE id = $2)
+        "SELECT COALESCE(
+            CASE WHEN d.user_id = $2 THEN 'owner' ELSE sh.role END,
+            CASE WHEN sp.user_id = $2 THEN 'owner' ELSE ssh.role END
+         )
+         FROM documents d
+         LEFT JOIN doc_shares sh ON sh.doc_id = d.id AND sh.email = (SELECT email FROM users WHERE id = $2)
+         LEFT JOIN spaces sp ON sp.id = d.space_id
+         LEFT JOIN space_shares ssh ON ssh.space_id = sp.id AND ssh.email = (SELECT email FROM users WHERE id = $2)
          WHERE d.id = $1",
     )
     .bind(doc)
