@@ -25,8 +25,52 @@ export type AiChatThread = {
   summary?: AiChatSummary
 }
 
+function escapeAttr(s: string) {
+  return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/** Converts Markdown (including $$...$$ block math and $...$ inline math) into Tiptap-ready HTML. */
+export function markdownToRichHtml(markdown: string): string {
+  const blocks: string[] = []
+  const inlines: string[] = []
+  const parts = (markdown || '').split(/(```[\s\S]*?```|`[^`\n]+`)/g)
+  const prepped = parts
+    .map((part, idx) => {
+      if (idx % 2 === 1) return part
+      return part
+        .replace(/\$\$([\s\S]+?)\$\$/g, (_m, tex) => {
+          const i = blocks.push(tex.trim()) - 1
+          return `\n\n@@AIMATH_B_${i}@@\n\n`
+        })
+        .replace(/\\\[([\s\S]+?)\\\]/g, (_m, tex) => {
+          const i = blocks.push(tex.trim()) - 1
+          return `\n\n@@AIMATH_B_${i}@@\n\n`
+        })
+        .replace(/(?<!\\)\$(?!\d+(?:[.,]\d+)?(?:\s|$))([^\n$]+?)\$/g, (_m, tex) => {
+          const i = inlines.push(tex.trim()) - 1
+          return `@@AIMATH_I_${i}@@`
+        })
+        .replace(/\\\(([^\n]+?)\\\)/g, (_m, tex) => {
+          const i = inlines.push(tex.trim()) - 1
+          return `@@AIMATH_I_${i}@@`
+        })
+    })
+    .join('')
+
+  let html = marked.parse(prepped, { async: false, breaks: true }) as string
+  html = html.replace(/<p>@@AIMATH_B_(\d+)@@<\/p>|@@AIMATH_B_(\d+)@@/g, (_m, a, b) => {
+    const tex = blocks[Number(a ?? b)] ?? ''
+    return `<div data-type="block-math" data-latex="${escapeAttr(tex)}"></div>`
+  })
+  html = html.replace(/@@AIMATH_I_(\d+)@@/g, (_m, idx) => {
+    const tex = inlines[Number(idx)] ?? ''
+    return `<span data-type="inline-math" data-latex="${escapeAttr(tex)}"></span>`
+  })
+  return html
+}
+
 export function markdownToAiSourceContent(editor: Editor, markdown: string): JSONContent[] {
-  const html = marked.parse(markdown || '', { async: false, breaks: true }) as string
+  const html = markdownToRichHtml(markdown)
   const wrap = document.createElement('div')
   wrap.innerHTML = html
   const doc = PMDOMParser.fromSchema(editor.schema).parse(wrap)
