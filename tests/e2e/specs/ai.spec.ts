@@ -2,17 +2,18 @@ import { GOOD_KEY, MOCK, expect, mockRequests, openEditor, selectText, test, typ
 
 const SENTENCE = 'I like boxes. They are usually the same size in height, width, and breadth.'
 
-test('without a provider, the margin note points to Settings', async ({ page, user: _ }) => {
+test('without a provider, the AI chat card points to Settings', async ({ page, user: _ }) => {
   await openEditor(page)
   await typeInEditor(page, SENTENCE)
   await selectText(page, 'height')
   await page.keyboard.press('Meta+k')
-  await expect(page.getByRole('complementary')).toContainText('Add an AI provider in Settings')
-  await page.getByRole('button', { name: 'Dismiss' }).click()
+  const card = page.getByRole('dialog', { name: 'AI chat' })
+  await expect(card).toContainText('Add an AI provider in Settings')
+  await card.getByRole('button', { name: 'Dismiss' }).click()
   await expect(page.locator('.ai-margin')).toHaveCount(0)
 })
 
-test('set up a custom OpenAI-compatible provider in Settings, then get margin notes', async ({ page, user: _ }) => {
+test('set up a custom OpenAI-compatible provider in Settings, then chat on highlights', async ({ page, user: _ }) => {
   await openEditor(page)
   await page.getByRole('button', { name: 'Account' }).click()
   await page.getByRole('menuitem', { name: 'Settings' }).click()
@@ -38,13 +39,20 @@ test('set up a custom OpenAI-compatible provider in Settings, then get margin no
   await typeInEditor(page, SENTENCE)
   await selectText(page, 'height')
   await page.keyboard.press('Meta+k')
-  const card = page.getByRole('complementary')
+  const card = page.getByRole('dialog', { name: 'AI chat' })
   await expect(card).toContainText('V = s³')
   const call = (await mockRequests()).filter((r) => r.path === '/v1/chat/completions').at(-1)!
   expect(call.body.model).toBe('mock-model')
   expect(call.body.messages[1].content).toContain('<highlighted>height</highlighted>')
 
-  await card.getByRole('button', { name: 'Insert below' }).click()
+  // Follow-up message inside the Tiptap chat input
+  const input = card.locator('.ai-chat-input .ProseMirror')
+  await input.click()
+  await input.fill('What about volume?')
+  await input.press('Enter')
+  await expect(card).toContainText('What about volume?')
+
+  await card.getByRole('button', { name: 'Insert below' }).first().click()
   await expect(page.locator('div[data-type=ai-source]')).toContainText('V = s³')
   await expect(page.locator('div[data-type=ai-source]')).toHaveAttribute('data-agent', 'mock-model')
   await expect(page.locator('.ai-margin')).toHaveCount(0)
@@ -56,7 +64,7 @@ test('Anthropic provider uses the Messages API with low effort and fallbacks', a
   await typeInEditor(page, SENTENCE)
   await selectText(page, 'breadth')
   await page.getByRole('button', { name: 'Ask AI' }).click()
-  await expect(page.getByRole('complementary')).toContainText('V = s³')
+  await expect(page.getByRole('dialog', { name: 'AI chat' })).toContainText('V = s³')
   const call = (await mockRequests()).filter((r) => r.path === '/v1/messages').at(-1)!
   expect(call.body).toMatchObject({ model: 'claude-opus-5-5', output_config: { effort: 'low' }, fallbacks: 'default' })
   expect(call.headers['anthropic-version']).toBe('2026-10-21')
@@ -68,15 +76,36 @@ test('Anthropic provider uses the Messages API with low effort and fallbacks', a
   await expect(page.locator('.ai-margin')).toHaveCount(0)
 })
 
-test('margin notes survive reload as part of the document', async ({ page, user: _ }) => {
+test('AI chat survives reload and opens on hover', async ({ page, user: _ }) => {
   await useMockProvider(page.request)
   await openEditor(page)
   await typeInEditor(page, SENTENCE)
   await selectText(page, 'width')
   await page.keyboard.press('Meta+k')
-  await expect(page.getByRole('complementary')).toContainText('V = s³')
+  await expect(page.getByRole('dialog', { name: 'AI chat' })).toContainText('V = s³')
   await page.waitForTimeout(2500)
   await page.reload()
-  await expect(page.locator('.ai-margin')).toHaveText('width')
-  await expect(page.getByRole('complementary')).toContainText('V = s³')
+  const margin = page.locator('.ai-margin')
+  await expect(margin).toHaveText('width')
+  await margin.hover()
+  await expect(page.getByRole('dialog', { name: 'AI chat' })).toContainText('V = s³')
+})
+
+test('slash menu inserts an AI marker with summary title and opens chat on hover', async ({ page, user: _ }) => {
+  await useMockProvider(page.request)
+  await openEditor(page)
+  await typeInEditor(page, '/AI Chat')
+  await page.keyboard.press('Enter')
+  const marker = page.locator('[data-ai-marker-id]')
+  await expect(marker).toBeVisible()
+  const card = page.getByRole('dialog', { name: 'AI chat' })
+  const input = card.locator('.ai-chat-input .ProseMirror')
+  await input.fill('Explain Tellegen theorem')
+  await input.press('Enter')
+  await expect(card).toContainText('V = s³')
+  await expect(marker).not.toHaveText('AI Chat')
+  await card.getByRole('button', { name: 'Close' }).click()
+  await expect(card).toHaveCount(0)
+  await marker.hover()
+  await expect(card).toContainText('V = s³')
 })

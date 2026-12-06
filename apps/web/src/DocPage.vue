@@ -19,7 +19,7 @@ import NoteTabs from './NoteTabs.vue'
 import NoteSkeleton from './NoteSkeleton.vue'
 import TagsPopover from './TagsPopover.vue'
 import { canvasesOf } from './editor/canvas/store'
-import MarginWhispers from './editor/MarginWhispers.vue'
+import AiChatHoverCard from './editor/AiChatHoverCard.vue'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
@@ -382,7 +382,7 @@ async function toggleLink() {
             </PopoverContent>
           </Popover>
           <Separator orientation="vertical" class="mx-0.5 h-5!" />
-          <Button variant="ghost" size="sm" class="text-ai-500 hover:bg-ai-50 hover:text-ai-700" title="Add an AI margin note (⌘K)" @click="requestWhisper(editor)">
+          <Button variant="ghost" size="sm" class="text-ai-500 hover:bg-ai-50 hover:text-ai-700" title="Add an AI margin note (⌘K)" @click="requestWhisper(editor, ydoc)">
             <Sparkles />Ask AI
           </Button>
         </BubbleMenu>
@@ -392,7 +392,7 @@ async function toggleLink() {
         <LinkHoverCard v-if="editor && column" :editor="editor" :column="column" :read-only="readOnly" />
         <EditorContent :editor="editor" />
         <TableOfContents v-if="editor" :editor="editor" />
-        <MarginWhispers v-if="editor && column" :editor="editor" :column="column" />
+        <AiChatHoverCard v-if="editor && column" :editor="editor" :column="column" :ydoc="ydoc" :read-only="readOnly" />
       </div>
     </div>
   </main>

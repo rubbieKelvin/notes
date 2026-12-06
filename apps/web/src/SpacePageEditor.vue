@@ -6,6 +6,7 @@ import * as Y from 'yjs'
 import { displayName, type Me } from './api'
 import { canvasesOf } from './editor/canvas/store'
 import { noteExtensions } from './editor/extensions'
+import AiChatHoverCard from './editor/AiChatHoverCard.vue'
 import LinkHoverCard from './editor/LinkHoverCard.vue'
 import TableOfContents from './editor/TableOfContents.vue'
 import NoteSkeleton from './NoteSkeleton.vue'
@@ -92,11 +93,12 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex min-w-0 flex-1 justify-center">
-    <div ref="column" class="w-full max-w-3xl px-8 py-10">
+    <div ref="column" class="relative w-full max-w-3xl px-8 py-10">
       <h1 class="mb-6 text-3xl font-bold tracking-tight">{{ pageTitle }}</h1>
       <NoteSkeleton v-if="!ready" />
       <EditorContent v-else-if="editor" :editor="editor" />
       <LinkHoverCard v-if="editor && column && ready" :editor="editor" :column="column" :read-only="readOnly" />
+      <AiChatHoverCard v-if="editor && column && ready" :editor="editor" :column="column" :ydoc="ydoc" :read-only="readOnly" />
     </div>
     <aside class="hidden w-56 shrink-0 py-10 pr-6 xl:block">
       <div class="sticky top-20">

@@ -177,6 +177,8 @@
 .search-match-active { @apply bg-amber-300 ring-2 ring-amber-500/60 dark:bg-amber-400/50 dark:ring-amber-400/70; }
 
 .ai-margin { @apply rounded-sm bg-ai-50 decoration-ai-300 underline decoration-dotted underline-offset-4 dark:bg-ai-700/25 dark:decoration-ai-500; }
+.ai-chat-prose .ProseMirror, .ai-chat-input .ProseMirror { @apply min-h-0 pb-0; }
+.ai-chat-input .ProseMirror p { @apply my-0; }
 .ProseMirror div[data-type="ai-source"] { @apply my-4 border-l-2 border-ai-300 pl-4 text-stone-600 dark:border-ai-700 dark:text-stone-300; }
 .ProseMirror div[data-type="ai-source"]::before {
   content: "AI-Source · " attr(data-agent);

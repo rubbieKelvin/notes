@@ -156,8 +156,8 @@ async fn base_for(s: &AppState, p: &Preset, custom: Option<&str>) -> Res<String>
 
 // ---------- wire formats (pure, unit-tested) ----------
 
-fn anthropic_body(model: &str, system: &str, content: Value) -> Value {
-    let mut body = json!({ "model": model, "max_tokens": 4000, "system": system, "messages": [{ "role": "user", "content": content }] });
+fn anthropic_body_messages(model: &str, system: &str, messages: Vec<Value>) -> Value {
+    let mut body = json!({ "model": model, "max_tokens": 4000, "system": system, "messages": messages });
     // Low effort keeps notes fast; only models that support the parameter get it.
     const EFFORT: &[&str] = &[
         "claude-opus-5",
@@ -189,6 +189,17 @@ fn anthropic_body(model: &str, system: &str, content: Value) -> Value {
     body
 }
 
+fn anthropic_body(model: &str, system: &str, content: Value) -> Value {
+    anthropic_body_messages(model, system, vec![json!({ "role": "user", "content": content })])
+}
+
+fn openai_body_messages(model: &str, system: &str, messages: Vec<Value>) -> Value {
+    let mut all = Vec::with_capacity(messages.len() + 1);
+    all.push(json!({ "role": "system", "content": system }));
+    all.extend(messages);
+    json!({ "model": model, "messages": all })
+}
+
 fn openai_body(model: &str, system: &str, text: &str, image_jpeg_b64: Option<&str>) -> Value {
     let user = match image_jpeg_b64 {
         Some(b64) => json!([
@@ -197,7 +208,7 @@ fn openai_body(model: &str, system: &str, text: &str, image_jpeg_b64: Option<&st
         ]),
         None => json!(text),
     };
-    json!({ "model": model, "messages": [{ "role": "system", "content": system }, { "role": "user", "content": user }] })
+    openai_body_messages(model, system, vec![json!({ "role": "user", "content": user })])
 }
 
 type Parsed = Result<String, (StatusCode, &'static str)>;
@@ -307,33 +318,20 @@ async fn list_models(s: &AppState, p: &Preset, base: &str, key: &str) -> Res<Vec
     Ok(ids)
 }
 
-async fn complete(
+async fn send_completion(
     s: &AppState,
     p: &Provider,
-    system: &str,
-    text: &str,
-    image: Option<&str>,
-) -> Res<Json<Value>> {
-    let req = match p.preset.wire {
-        Wire::Anthropic => {
-            let content = match image {
-                Some(b64) => json!([
-                    { "type": "image", "source": { "type": "base64", "media_type": "image/jpeg", "data": b64 } },
-                    { "type": "text", "text": text },
-                ]),
-                None => json!(text),
-            };
-            s.http
-                .post(format!("{}/v1/messages", p.base))
-                .header("anthropic-beta", "server-side-fallback-2026-07-01")
-                .json(&anthropic_body(&p.model, system, content))
-        }
-        Wire::OpenAi => s
-            .http
-            .post(format!("{}/chat/completions", p.base))
-            .json(&openai_body(&p.model, system, text, image)),
+    body: Value,
+) -> Res<(String, String)> {
+    let url = match p.preset.wire {
+        Wire::Anthropic => format!("{}/v1/messages", p.base),
+        Wire::OpenAi => format!("{}/chat/completions", p.base),
     };
-    let res = with_auth(req, p.preset.wire, &p.key)
+    let mut req = s.http.post(url);
+    if p.preset.wire == Wire::Anthropic {
+        req = req.header("anthropic-beta", "server-side-fallback-2026-07-01");
+    }
+    let res = with_auth(req.json(&body), p.preset.wire, &p.key)
         .send()
         .await
         .map_err(|_| {
@@ -368,13 +366,37 @@ async fn complete(
             ),
         ));
     }
-    let note = match p.preset.wire {
+    let text = match p.preset.wire {
         Wire::Anthropic => parse_anthropic(&msg),
         Wire::OpenAi => parse_openai(&msg),
     }
     .map_err(|(c, m)| AppError::new(c, m))?;
-    let model = msg["model"].as_str().unwrap_or(&p.model);
-    return Ok(Json(json!({ "note": note, "agent_id": model })));
+    let model = msg["model"].as_str().unwrap_or(&p.model).to_string();
+    Ok((text, model))
+}
+
+async fn complete(
+    s: &AppState,
+    p: &Provider,
+    system: &str,
+    text: &str,
+    image: Option<&str>,
+) -> Res<Json<Value>> {
+    let body = match p.preset.wire {
+        Wire::Anthropic => {
+            let content = match image {
+                Some(b64) => json!([
+                    { "type": "image", "source": { "type": "base64", "media_type": "image/jpeg", "data": b64 } },
+                    { "type": "text", "text": text },
+                ]),
+                None => json!(text),
+            };
+            anthropic_body(&p.model, system, content)
+        }
+        Wire::OpenAi => openai_body(&p.model, system, text, image),
+    };
+    let (note, model) = send_completion(s, p, body).await?;
+    Ok(Json(json!({ "note": note, "agent_id": model })))
 }
 
 type Saved = (
@@ -512,7 +534,15 @@ const WHISPER_SYSTEM: &str = "You write margin notes beside a writer's own prose
 You get the paragraph they are writing and a phrase they highlighted in it. \
 Reply with one note of at most two short sentences (under 200 characters) that deepens their understanding \
 of that phrase in this context: a definition, a key fact or formula, or a sharp counterpoint. \
-Plain text only, no preamble, no markdown, never rewrite their sentence.";
+Plain text only, no preamble, no markdown, never rewrite their sentence. \
+Never use emdashes (—) unless the user explicitly asks for them.";
+
+const CHAT_SYSTEM: &str = "You are a collaborative thinking partner embedded inside a writer's note. \
+Help them explore ideas, check facts, answer follow-up questions, and refine concepts. \
+Reply concisely in clean Markdown (headings, lists, bold/italic, code blocks, and LaTeX $...$ or $$...$$ when helpful). \
+Never use emdashes (—) unless the user explicitly asks for them.";
+
+const TITLE_SUFFIX: &str = "\nStart your reply with a single line `<title>3 to 6 word summary</title>` followed by a blank line, then your response.";
 
 #[derive(Deserialize)]
 pub struct WhisperReq {
@@ -546,9 +576,144 @@ pub async fn whisper(
     complete(&s, &p, WHISPER_SYSTEM, &prompt, None).await
 }
 
+#[derive(Deserialize)]
+pub struct ChatMsg {
+    role: String,
+    content: String,
+}
+
+#[derive(Deserialize)]
+pub struct ChatReq {
+    messages: Vec<ChatMsg>,
+    selected_text: Option<String>,
+    context: Option<String>,
+    need_title: Option<bool>,
+}
+
+fn extract_title(raw: &str) -> (Option<String>, String) {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix("<title>") {
+        if let Some((title, body)) = rest.split_once("</title>") {
+            let t = title.trim();
+            let b = body.trim();
+            if !t.is_empty() && !b.is_empty() {
+                return (Some(t.chars().take(60).collect()), b.to_string());
+            }
+        }
+    }
+    (None, trimmed.to_string())
+}
+
+fn fallback_title(text: &str) -> String {
+    let clean: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out: String = clean.chars().take(42).collect();
+    if clean.chars().count() > 42 {
+        out.push_str("...");
+    }
+    if out.is_empty() { "AI Chat".into() } else { out }
+}
+
+pub async fn chat(
+    State(s): State<AppState>,
+    user: User,
+    Json(b): Json<ChatReq>,
+) -> Res<Json<Value>> {
+    if b.messages.len() > 40 {
+        return Err(AppError::new(
+            StatusCode::BAD_REQUEST,
+            "chat history is too long",
+        ));
+    }
+    let selected = b.selected_text.as_deref().map(str::trim).unwrap_or("");
+    let context = b.context.as_deref().map(str::trim).unwrap_or("");
+    if selected.chars().count() > 500 || context.chars().count() > 8000 {
+        return Err(AppError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "highlight or context is too long",
+        ));
+    }
+    let mut msgs: Vec<Value> = Vec::new();
+    for m in &b.messages {
+        let role = match m.role.as_str() {
+            "user" | "assistant" => m.role.as_str(),
+            _ => return Err(AppError::new(StatusCode::BAD_REQUEST, "invalid chat role")),
+        };
+        let c = m.content.trim();
+        if c.is_empty() {
+            continue;
+        }
+        if c.chars().count() > 8000 {
+            return Err(AppError::new(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "message is too long",
+            ));
+        }
+        msgs.push(json!({ "role": role, "content": c }));
+    }
+    if msgs.is_empty() {
+        if selected.is_empty() {
+            return Err(AppError::new(
+                StatusCode::BAD_REQUEST,
+                "enter a message or highlight some text first",
+            ));
+        }
+        let prompt = format!(
+            "<paragraph>{context}</paragraph>\n<highlighted>{selected}</highlighted>\n\nBriefly explain or comment on the highlighted text."
+        );
+        msgs.push(json!({ "role": "user", "content": prompt }));
+    } else if !selected.is_empty() || !context.is_empty() {
+        let ctx = if selected.is_empty() {
+            format!("<context>{context}</context>\n\n")
+        } else {
+            format!("<paragraph>{context}</paragraph>\n<highlighted>{selected}</highlighted>\n\n")
+        };
+        if let Some(first) = msgs.first_mut() {
+            if first["role"] == "user" {
+                let orig = first["content"].as_str().unwrap_or("");
+                first["content"] = json!(format!("{ctx}{orig}"));
+            }
+        }
+    }
+
+    let p = provider_for(&s, user.id).await?;
+    let need_title = b.need_title.unwrap_or(false);
+    let system = if need_title {
+        format!("{CHAT_SYSTEM}{TITLE_SUFFIX}")
+    } else {
+        CHAT_SYSTEM.to_string()
+    };
+    let body = match p.preset.wire {
+        Wire::Anthropic => anthropic_body_messages(&p.model, &system, msgs),
+        Wire::OpenAi => openai_body_messages(&p.model, &system, msgs),
+    };
+    let (raw, model) = send_completion(&s, &p, body).await?;
+    let (parsed_title, reply) = if need_title {
+        extract_title(&raw)
+    } else {
+        (None, raw)
+    };
+    let title = if need_title {
+        Some(parsed_title.unwrap_or_else(|| {
+            let seed = b
+                .messages
+                .iter()
+                .find(|m| m.role == "user")
+                .map(|m| m.content.as_str())
+                .unwrap_or(selected);
+            fallback_title(seed)
+        }))
+    } else {
+        None
+    };
+    Ok(Json(
+        json!({ "reply": reply, "title": title, "agent_id": model }),
+    ))
+}
+
 const ANNOTATE_SYSTEM: &str = "You annotate part of a user's whiteboard: a hand-drawn sketch, diagram, or equation. \
 Reply with one short sticky note (under 240 characters): say what it shows and add one useful insight, check, or correction \
-(for example, verify an equation or name the pattern in a diagram). Plain text only, no preamble, no markdown.";
+(for example, verify an equation or name the pattern in a diagram). Plain text only, no preamble, no markdown. \
+Never use emdashes (—) unless the user explicitly asks for them.";
 pub const MAX_IMAGE_B64: usize = 7_000_000;
 
 #[derive(Deserialize)]
@@ -670,5 +835,21 @@ mod tests {
     fn preset_lookup() {
         assert!(preset("deepseek").is_ok());
         assert!(preset("nope").is_err());
+    }
+
+    #[test]
+    fn extracts_chat_title_and_body() {
+        assert_eq!(
+            extract_title("<title>Tellegen theorem</title>\n\nPower conservation holds."),
+            (Some("Tellegen theorem".into()), "Power conservation holds.".into())
+        );
+        assert_eq!(
+            extract_title("Plain reply without title"),
+            (None, "Plain reply without title".into())
+        );
+        assert_eq!(
+            openai_body_messages("m", "s", vec![json!({ "role": "user", "content": "hi" })])["messages"].as_array().unwrap().len(),
+            2
+        );
     }
 }

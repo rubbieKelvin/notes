@@ -13,6 +13,7 @@ import type { WebsocketProvider } from 'y-websocket'
 import type * as Y from 'yjs'
 import type { Me } from '../api'
 import { AiMargin } from './AiMargin'
+import { AiMarker } from './AiMarker'
 import { openMathPopover } from './mathPopover'
 import { AiSource } from './AiSource'
 import { Callout, Checklist, ChecklistItem, Clip, Mermaid, Runbook } from './Blocks'
@@ -51,7 +52,8 @@ export function noteExtensions(o: { ydoc: Y.Doc; provider: WebsocketProvider | n
     FileBlock.configure({ docId: o.docId, readOnly: o.readOnly }),
     LinkCard,
     NoteRef.configure({ notes: o.notes ?? (() => []) }),
-    AiMargin,
+    AiMargin.configure({ ydoc: markRaw(o.ydoc) }),
+    AiMarker,
     AiSource,
     Callout,
     Clip,
