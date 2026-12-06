@@ -544,6 +544,11 @@ Never use emdashes (—) unless the user explicitly asks for them.";
 
 const TITLE_SUFFIX: &str = "\nStart your reply with a single line `<title>3 to 6 word summary</title>` followed by a blank line, then your response.";
 
+const SUMMARIZE_SYSTEM: &str = "Summarize the conversation above into a concise, scannable reference info card for a writer's note. \
+Start your reply with a single line `<title>3 to 6 word title</title>` followed by a blank line, then a brief, well-structured Markdown summary \
+(key takeaways, definitions, or decisions; use short bullet points where helpful). \
+Never use emdashes (—) unless the user explicitly asks for them.";
+
 #[derive(Deserialize)]
 pub struct WhisperReq {
     text: String,
@@ -588,6 +593,7 @@ pub struct ChatReq {
     selected_text: Option<String>,
     context: Option<String>,
     need_title: Option<bool>,
+    summarize: Option<bool>,
 }
 
 fn extract_title(raw: &str) -> (Option<String>, String) {
@@ -661,6 +667,17 @@ pub async fn chat(
             "<paragraph>{context}</paragraph>\n<highlighted>{selected}</highlighted>\n\nBriefly explain or comment on the highlighted text."
         );
         msgs.push(json!({ "role": "user", "content": prompt }));
+    } else if msgs.first().and_then(|m| m["role"].as_str()) == Some("assistant") {
+        let prompt = if !selected.is_empty() {
+            format!(
+                "<paragraph>{context}</paragraph>\n<highlighted>{selected}</highlighted>\n\nBriefly explain or comment on the highlighted text."
+            )
+        } else if !context.is_empty() {
+            format!("<context>{context}</context>")
+        } else {
+            "Start conversation.".to_string()
+        };
+        msgs.insert(0, json!({ "role": "user", "content": prompt }));
     } else if !selected.is_empty() || !context.is_empty() {
         let ctx = if selected.is_empty() {
             format!("<context>{context}</context>\n\n")
@@ -675,9 +692,16 @@ pub async fn chat(
         }
     }
 
+    let summarize = b.summarize.unwrap_or(false);
+    if summarize {
+        msgs.push(json!({ "role": "user", "content": "Summarize our conversation into a concise info card." }));
+    }
+
     let p = provider_for(&s, user.id).await?;
-    let need_title = b.need_title.unwrap_or(false);
-    let system = if need_title {
+    let need_title = summarize || b.need_title.unwrap_or(false);
+    let system = if summarize {
+        SUMMARIZE_SYSTEM.to_string()
+    } else if need_title {
         format!("{CHAT_SYSTEM}{TITLE_SUFFIX}")
     } else {
         CHAT_SYSTEM.to_string()

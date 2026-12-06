@@ -1,4 +1,6 @@
-import type { Editor } from '@tiptap/core'
+import type { Editor, JSONContent } from '@tiptap/core'
+import { DOMParser as PMDOMParser } from '@tiptap/pm/model'
+import { marked } from 'marked'
 import { reactive, ref } from 'vue'
 import type * as Y from 'yjs'
 import { api, errorText } from '../api'
@@ -10,10 +12,26 @@ export type AiChatMessage = {
   agent?: string
 }
 
+export type AiChatSummary = {
+  title: string
+  bodyMd: string
+  agent?: string
+}
+
 export type AiChatThread = {
   id: string
   title: string
   messages: AiChatMessage[]
+  summary?: AiChatSummary
+}
+
+export function markdownToAiSourceContent(editor: Editor, markdown: string): JSONContent[] {
+  const html = marked.parse(markdown || '', { async: false, breaks: true }) as string
+  const wrap = document.createElement('div')
+  wrap.innerHTML = html
+  const doc = PMDOMParser.fromSchema(editor.schema).parse(wrap)
+  const nodes = doc.content.toJSON() as JSONContent[] | null
+  return nodes?.length ? nodes : [{ type: 'paragraph', content: [{ type: 'text', text: markdown }] }]
 }
 
 export type OpenChatRequest = {
@@ -130,7 +148,7 @@ export async function sendChatMessage(opts: {
       { id: crypto.randomUUID(), role: 'assistant', contentMd: res.reply, agent: res.agent_id },
     ]
     const nextTitle = res.title?.trim() || current.title
-    map?.set(id, { id, title: nextTitle, messages: nextMessages })
+    map?.set(id, { ...current, id, title: nextTitle, messages: nextMessages })
     if (kind === 'marker' && res.title?.trim()) {
       setMarkerTitle(editor, id, res.title.trim())
     }
@@ -139,6 +157,49 @@ export async function sendChatMessage(opts: {
     }
   } catch (e) {
     failedChats.set(id, errorText(e))
+  } finally {
+    pendingChats.delete(id)
+  }
+}
+
+export async function summarizeThread(opts: {
+  editor: Editor
+  ydoc: Y.Doc | null | undefined
+  id: string
+  kind: 'margin' | 'marker'
+  selectedText?: string
+  context?: string
+}): Promise<boolean> {
+  const { editor, ydoc, id, kind, selectedText, context } = opts
+  const map = ydoc ? aiChatsOf(ydoc) : null
+  const current = getThread(ydoc, id)
+  if (!current.messages.length) return false
+
+  pendingChats.add(id)
+  failedChats.delete(id)
+  try {
+    const res = await api<{ reply: string; title?: string | null; agent_id: string }>('/v1/ai/chat', {
+      body: {
+        messages: current.messages.map((m) => ({ role: m.role, content: m.contentMd })),
+        selected_text: selectedText || undefined,
+        context: context || undefined,
+        summarize: true,
+        need_title: true,
+      },
+    })
+    const title = res.title?.trim() || current.title || 'Summary'
+    map?.set(id, {
+      ...current,
+      title,
+      summary: { title, bodyMd: res.reply, agent: res.agent_id },
+    })
+    if (kind === 'marker') {
+      setMarkerTitle(editor, id, title)
+    }
+    return true
+  } catch (e) {
+    failedChats.set(id, errorText(e))
+    return false
   } finally {
     pendingChats.delete(id)
   }

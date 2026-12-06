@@ -1,6 +1,6 @@
 import { Mark, mergeAttributes, type Editor } from '@tiptap/core'
 import type * as Y from 'yjs'
-import { deleteThread, failedChats, pendingChats, requestOpenAiChat, sendChatMessage } from './aiChatStore'
+import { deleteThread, failedChats, markdownToAiSourceContent, pendingChats, requestOpenAiChat, sendChatMessage } from './aiChatStore'
 
 export type Whisper = { id: string; note: string; agent: string; from: number; to: number; text: string }
 
@@ -89,6 +89,6 @@ export function promoteWhisper(editor: Editor, id: string, noteOverride?: string
   setWhisper(editor, id, null, true, ydoc)
   editor.chain().insertContentAt(after, {
     type: 'aiSource', attrs: { agent: agentOverride ?? w.agent, provenance: 'ai_agent' },
-    content: [{ type: 'paragraph', content: [{ type: 'text', text: note }] }],
+    content: markdownToAiSourceContent(editor, note),
   }).run()
 }
