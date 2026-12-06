@@ -256,7 +256,8 @@ async fn serve(s: &AppState, room: &Room, socket: WebSocket, read_only: bool) {
                 }
             }
             out = rx.recv() => match out {
-                Ok((from, bytes)) if from != me => {
+                // Echo awareness back to the sender as well: y-websocket closes and reconnects after 30s if it receives no messages.
+                Ok((from, bytes)) if from != me || bytes.first() == Some(&MSG_AWARENESS) => {
                     if sink.send(Ws::Binary(bytes.to_vec().into())).await.is_err() { break }
                 }
                 Ok(_) => {}

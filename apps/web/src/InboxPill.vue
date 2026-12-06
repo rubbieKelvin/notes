@@ -17,10 +17,17 @@ async function load() {
     items.value = await api<Item[]>('/v1/inbox')
   } catch { /* offline: keep the last list */ }
 }
-// shortcut: polls every 15s; push over the sync socket if inbox latency matters.
-const timer = setInterval(load, 15_000)
-onMounted(load)
-onBeforeUnmount(() => clearInterval(timer))
+// Poll only while the tab is visible; refresh immediately when returning to the tab.
+const onVisible = () => { if (document.visibilityState === 'visible') load() }
+const timer = setInterval(onVisible, 60_000)
+onMounted(() => {
+  load()
+  document.addEventListener('visibilitychange', onVisible)
+})
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  document.removeEventListener('visibilitychange', onVisible)
+})
 
 // shortcut: markdown is shown as plain paragraphs; add a markdown parser if agents send rich formatting.
 const paragraphs = (md: string) => md.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
