@@ -132,7 +132,8 @@
   * { @apply border-border outline-ring/50; }
   html, body { @apply bg-background font-sans text-foreground antialiased; }
 }
-::selection { @apply bg-ai-100 dark:bg-ai-700/40; }
+::selection { @apply bg-ai-100; }
+.dark ::selection { @apply bg-ai-700/45; }
 
 .ProseMirror { @apply outline-none min-h-[60vh] pb-[40vh]; }
 .ProseMirror p.is-editor-empty:first-child::before {
