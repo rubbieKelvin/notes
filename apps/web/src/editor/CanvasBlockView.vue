@@ -31,7 +31,6 @@ const expanded = ref(false)
 const pure = ref(false)
 const selectionCount = ref(0)
 const annotating = ref(false)
-const annotateError = ref('')
 const vtName = 'canvas-' + crypto.randomUUID().slice(0, 8)
 const mapVersion = ref(0) // remounts the canvas when its shape map is replaced
 
@@ -106,7 +105,6 @@ async function annotate() {
   const c = canvas.value, bounds = c?.selectionBounds()
   if (!c || !bounds) return
   annotating.value = true
-  annotateError.value = ''
   try {
     const img = await c.exportImage(c.selectedShapes(), { type: 'image/jpeg', quality: 0.85, maxSize: 1568 }) // a vision model's useful size
     if (!img) return
@@ -116,7 +114,7 @@ async function annotate() {
     const both = union([bounds, { ...at, w: 200, h: 120 }])!
     if (!contains(c.viewport, both)) c.zoomToBounds(both)
   } catch (e) {
-    annotateError.value = errorText(e)
+    toast(errorText(e), 'error')
   } finally {
     annotating.value = false
   }
@@ -268,8 +266,6 @@ onBeforeUnmount(() => {
           </TooltipTrigger>
           <TooltipContent :side="expanded ? 'bottom' : 'right'">Delete canvas</TooltipContent>
         </Tooltip>
-
-        <p v-if="annotateError" role="alert" class="max-w-56 rounded-md border bg-background px-2 py-1 text-xs text-amber-700">{{ annotateError }}</p>
       </div>
     </TooltipProvider>
   </NodeViewWrapper>

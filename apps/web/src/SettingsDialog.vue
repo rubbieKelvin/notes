@@ -27,7 +27,7 @@ watch(open, (o) => o || (newToken.value = ''))
 const providers = [
   { id: 'anthropic', label: 'Anthropic' },
   { id: 'openai', label: 'OpenAI' },
-  { id: 'deepseek', label: 'DeepSeek (text only)' },
+  { id: 'deepseek', label: 'DeepSeek' },
   { id: 'gemini', label: 'Google Gemini' },
   { id: 'openrouter', label: 'OpenRouter' },
   { id: 'custom', label: 'Custom (OpenAI-compatible URL)' },

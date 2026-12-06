@@ -21,7 +21,6 @@ struct Preset {
     label: &'static str,
     wire: Wire,
     base: &'static str,
-    vision: bool,
 }
 
 const PRESETS: &[Preset] = &[
@@ -30,42 +29,36 @@ const PRESETS: &[Preset] = &[
         label: "Anthropic",
         wire: Wire::Anthropic,
         base: "https://api.anthropic.com",
-        vision: true,
     },
     Preset {
         id: "openai",
         label: "OpenAI",
         wire: Wire::OpenAi,
         base: "https://api.openai.com/v1",
-        vision: true,
     },
     Preset {
         id: "deepseek",
         label: "DeepSeek",
         wire: Wire::OpenAi,
         base: "https://api.deepseek.com",
-        vision: false,
     },
     Preset {
         id: "gemini",
         label: "Google Gemini",
         wire: Wire::OpenAi,
         base: "https://generativelanguage.googleapis.com/v1beta/openai",
-        vision: true,
     },
     Preset {
         id: "openrouter",
         label: "OpenRouter",
         wire: Wire::OpenAi,
         base: "https://openrouter.ai/api/v1",
-        vision: true,
     },
     Preset {
         id: "custom",
         label: "Custom provider",
         wire: Wire::OpenAi,
         base: "",
-        vision: true,
     },
 ];
 
@@ -586,15 +579,6 @@ pub async fn annotate(
         ));
     }
     let p = provider_for(&s, user.id).await?;
-    if !p.preset.vision {
-        return Err(AppError::new(
-            StatusCode::BAD_REQUEST,
-            format!(
-                "{} models can't read images; switch to a vision-capable provider for AI Annotate",
-                p.preset.label
-            ),
-        ));
-    }
     complete(
         &s,
         &p,
@@ -683,8 +667,8 @@ mod tests {
     }
 
     #[test]
-    fn deepseek_is_text_only() {
-        assert!(!preset("deepseek").unwrap().vision);
+    fn preset_lookup() {
+        assert!(preset("deepseek").is_ok());
         assert!(preset("nope").is_err());
     }
 }
