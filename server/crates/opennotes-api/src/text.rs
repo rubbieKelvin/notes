@@ -207,7 +207,7 @@ fn md_node<T: ReadTxn>(txn: &T, canvases: &MapRef, n: XmlOut, out: &mut String) 
                 "heading" | "paragraph" | "blockquote" | "bulletList" | "taskList"
                 | "listItem" | "taskItem" | "inlineMath" | "blockMath" | "hardBreak"
                 | "noteRef" | "aiMarker" | "horizontalRule" | "mermaid" | "aiSource" | "callout" | "clip"
-                | "runbook" | "canvasBlock" | "fileBlock" => {
+                | "runbook" | "canvasBlock" | "fileBlock" | "checkin" => {
                     // Reuse existing block serializer, delegating inline children via md_node for rich formatting
                     match e.tag().as_ref() {
                         "heading" => {
@@ -765,6 +765,10 @@ fn node<T: ReadTxn>(txn: &T, canvases: &MapRef, n: XmlOut, out: &mut String) {
                 "blockMath" => out.push_str(&format!("$${}$$\n\n", str_attr(&attr("latex")))),
                 "hardBreak" => out.push('\n'),
                 "noteRef" => out.push_str(&format!("[[{}]]", str_attr(&attr("title")))),
+                "checkin" => {
+                    let t = str_attr(&attr("title"));
+                    out.push_str(&format!("[Check-in: {}]\n\n", if t.is_empty() { "My Check-in" } else { &t }));
+                }
                 "aiMarker" => {
                     let t = str_attr(&attr("title"));
                     out.push_str(&format!("[AI: {}]", if t.is_empty() { "AI Chat" } else { &t }));

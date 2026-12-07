@@ -1,5 +1,6 @@
 mod ai;
 mod auth;
+mod checkins;
 mod comments;
 mod crypto;
 mod docs;
@@ -152,6 +153,9 @@ pub fn app(state: AppState) -> Router {
         .route("/v1/links/preview", get(links::preview))
         .route("/v1/inbox", get(inbox::list))
         .route("/v1/inbox/{id}/{action}", post(inbox::resolve))
+        .route("/v1/checkins/{checkin_id}", get(checkins::get).put(checkins::upsert))
+        .route("/v1/checkins/{checkin_id}/items", post(checkins::create_item))
+        .route("/v1/checkins/{checkin_id}/items/{item_id}", patch(checkins::patch_item).delete(checkins::delete_item))
         .route("/v1/events", post(events::post))
         .merge(mcp::router(state.clone()))
         // a panic becomes a 500 (and a server_error event) instead of a dropped connection

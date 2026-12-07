@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, Bookmark, Braces, FileText, Globe, Link2, Film, Image, Music, Paperclip, Heading1, Heading2, Heading3, Lightbulb, List, ListChecks, ListOrdered, Minus, PenTool,
+  BadgeCheck, Bookmark, Braces, CalendarCheck2, FileText, Globe, Link2, Film, Image, Music, Paperclip, Heading1, Heading2, Heading3, Lightbulb, List, ListChecks, ListOrdered, Minus, PenTool,
   Quote, Radical, Scale, Sigma, Sparkles, SquarePlay, SquareTerminal, Table, Workflow, type LucideIcon,
 } from '@lucide/vue'
 import { Extension, type Editor, type Range } from '@tiptap/core'
@@ -68,6 +68,7 @@ export const slashItems: SlashItem[] = ([
   { group: 'Media & math', title: 'Embed', description: 'YouTube, Vimeo, Loom, Figma, CodePen…', icon: Globe, keywords: ['iframe', 'youtube', 'figma', 'loom', 'vimeo', 'spotify'], run: (e, r) => insertLinkCard(e, r, true) },
 
   { group: 'Thinking', title: 'AI Chat', description: 'Insert an inline AI chat marker', icon: Sparkles, keywords: ['ai', 'chat', 'ask', 'marker', 'sparkle'], run: (e, r) => e.chain().focus().deleteRange(r).insertAiMarker().run() },
+  { group: 'Thinking', title: 'Check-in', description: 'Daily mood, tasks, and reflection with history', icon: CalendarCheck2, keywords: ['checkin', 'check-in', 'daily', 'mood', 'standup', 'tasks', 'range'], run: (e, r) => e.chain().focus().deleteRange(r).insertCheckin().run() },
   { group: 'Thinking', title: 'Hypothesis', description: 'An idea you still need to test', icon: Lightbulb, keywords: ['callout', 'idea', 'guess'], run: (e, r) => e.chain().focus().deleteRange(r).wrapIn('callout', { kind: 'hypothesis' }).run() },
   { group: 'Thinking', title: 'Evidence', description: 'A verified fact', icon: BadgeCheck, keywords: ['fact', 'verified', 'callout', 'proof'], run: (e, r) => e.chain().focus().deleteRange(r).wrapIn('callout', { kind: 'fact' }).run() },
   { group: 'Thinking', title: 'Contradicts', description: 'Counter-evidence', icon: Scale, keywords: ['against', 'counter', 'callout'], run: (e, r) => e.chain().focus().deleteRange(r).wrapIn('callout', { kind: 'contradicts' }).run() },

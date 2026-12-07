@@ -18,6 +18,7 @@ import { openMathPopover } from './mathPopover'
 import { AiSource } from './AiSource'
 import { Callout, Checklist, ChecklistItem, Clip, Mermaid, Runbook } from './Blocks'
 import { CanvasBlock } from './CanvasBlock'
+import { CheckinBlock } from './CheckinBlock'
 import CodeBlockView from './CodeBlockView.vue'
 import { FileBlock } from './FileBlock'
 import { LinkCard } from './LinkCard'
@@ -49,6 +50,7 @@ export function noteExtensions(o: { ydoc: Y.Doc; provider: WebsocketProvider | n
     Mathematics.configure({ inlineOptions: { onClick: editMath('inline') }, blockOptions: { onClick: editMath('block') } }),
     // raw: Yjs compares types by identity, a Vue proxy breaks that
     CanvasBlock.configure({ ydoc: markRaw(o.ydoc), provider: o.provider && markRaw(o.provider), docId: o.docId, readOnly: o.readOnly, me: o.me && markRaw(o.me) }),
+    CheckinBlock.configure({ docId: o.docId, readOnly: o.readOnly }),
     FileBlock.configure({ docId: o.docId, readOnly: o.readOnly }),
     LinkCard,
     NoteRef.configure({ notes: o.notes ?? (() => []) }),
