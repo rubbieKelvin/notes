@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, ChevronRight, Copy, Download, Maximize2, Minimize2, Sigma, Sparkles, Trash2 } from '@lucide/vue'
+import { Check, ChevronRight, Copy, Download, Maximize2, Minimize2, Sigma, Sparkles, Trash2, WandSparkles } from '@lucide/vue'
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
 import { nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import * as Y from 'yjs'
@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { confirmDialog, toast } from '../ui/feedback'
 import type { CanvasBlockOptions } from './CanvasBlock'
 import Canvas from './canvas/Canvas.vue'
+import CanvasAiPopover from './canvas/CanvasAiPopover.vue'
 import { download, toSvg } from './canvas/export'
 import { contains, union } from './canvas/geometry'
 import { canvasesOf, cloneCanvas, type ShapeMap } from './canvas/store'
@@ -31,6 +32,7 @@ const expanded = ref(false)
 const pure = ref(false)
 const selectionCount = ref(0)
 const annotating = ref(false)
+const aiChatOpen = ref(false)
 const vtName = 'canvas-' + crypto.randomUUID().slice(0, 8)
 const mapVersion = ref(0) // remounts the canvas when its shape map is replaced
 
@@ -207,6 +209,7 @@ onBeforeUnmount(() => {
         @toggle-expand="setExpanded(!expanded)" @toggle-pure="pure = !pure" @collapse="setExpanded(false)" @selection="selectionCount = $event"
       />
       <p v-else class="grid h-full place-items-center text-sm text-muted-foreground">Empty canvas</p>
+      <CanvasAiPopover v-if="map && !opts.readOnly" :canvas="canvas" :selection-count="selectionCount" :open="aiChatOpen" @close="aiChatOpen = false" />
     </div>
     <TooltipProvider v-if="!pure" :delay-duration="300">
       <div
@@ -239,6 +242,18 @@ onBeforeUnmount(() => {
             ><Sparkles :class="annotating && 'animate-pulse'" /></Button>
           </TooltipTrigger>
           <TooltipContent :side="expanded ? 'bottom' : 'right'">{{ selectionCount ? 'Ask AI to annotate selection' : 'Select or lasso (⌥-drag) part of the drawing first' }}</TooltipContent>
+        </Tooltip>
+
+        <Tooltip v-if="!opts.readOnly">
+          <TooltipTrigger as-child>
+            <Button
+              variant="outline" size="icon-sm" class="bg-background text-ai-500 hover:text-ai-700"
+              :class="aiChatOpen && 'bg-ai-50 dark:bg-ai-700/25'"
+              aria-label="AI Draw & Chat"
+              @click="aiChatOpen = !aiChatOpen"
+            ><WandSparkles /></Button>
+          </TooltipTrigger>
+          <TooltipContent :side="expanded ? 'bottom' : 'right'">Draw, sketch, or diagram with AI</TooltipContent>
         </Tooltip>
 
         <DropdownMenu :modal="false">

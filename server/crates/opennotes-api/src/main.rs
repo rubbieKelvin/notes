@@ -110,6 +110,7 @@ pub fn app(state: AppState) -> Router {
         .route("/v1/settings/ai/models", post(ai::models))
         .route("/v1/whisper", post(ai::whisper))
         .route("/v1/ai/chat", post(ai::chat))
+        .route("/v1/canvas/ai", post(ai::canvas_ai))
         .route("/v1/annotate", post(ai::annotate).layer(DefaultBodyLimit::max(ai::MAX_IMAGE_B64 + 4096)))
         // files::upload streams the body and enforces its own limits
         .route("/v1/files", get(files::list).post(files::upload).layer(DefaultBodyLimit::disable()))

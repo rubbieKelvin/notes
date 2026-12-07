@@ -734,6 +734,115 @@ pub async fn chat(
     ))
 }
 
+const CANVAS_AI_SYSTEM: &str = "You collaborate with a user on an infinite 2D whiteboard canvas. \
+You receive the current scene as JSON (existing shapes, selection_ids, and viewport {x,y,w,h}) and a conversation. \
+You can answer questions AND create, edit, or delete shapes, auto-laid-out diagrams, and freehand sketches. \
+Always reply with a single valid JSON object (no markdown fences, no extra text): \
+{\"reply\": \"concise Markdown explanation (never use emdashes — unless asked)\", \"ops\": [...]}. \
+Available ops:\n\
+1) {\"op\":\"diagram\",\"direction\":\"TB\"|\"LR\",\"origin\":{\"x\":number,\"y\":number},\"nodes\":[{\"id\":\"n1\",\"label\":\"Text\",\"type\":\"rect\"|\"ellipse\"|\"math\"|\"note\",\"color\":\"#2563eb\",\"fill\":true}],\"edges\":[{\"from\":\"n1\",\"to\":\"n2\",\"label\":\"optional\"}]} — Use this for flowcharts, trees, architectures, and state machines so nodes are auto-laid-out without overlap.\n\
+2) {\"op\":\"sketch\",\"x\":number,\"y\":number,\"path\":\"M 0 50 Q 50 0 100 50\",\"color\":\"#171717\",\"size\":4} — SVG path (M,L,H,V,Q,C,T,S,Z) in local coords relative to (x,y), rendered as a hand-drawn pen stroke.\n\
+3) {\"op\":\"create\",\"shape\":{\"id\":\"tmp1\",\"type\":\"rect\"|\"ellipse\"|\"text\"|\"math\"|\"frame\"|\"note\"|\"line\"|\"arrow\",\"x\":number,\"y\":number,\"w\":number,\"h\":number,\"text\":\"...\",\"latex\":\"...\",\"color\":\"#171717\",\"size\":3,\"fill\":false,\"start\":{\"x\":number,\"y\":number,\"shapeId\":\"optional\",\"nx\":0.5,\"ny\":1},\"end\":{\"x\":number,\"y\":number,\"shapeId\":\"optional\",\"nx\":0.5,\"ny\":0}}}\n\
+4) {\"op\":\"update\",\"id\":\"existing-shape-id\",\"patch\":{...}}\n\
+5) {\"op\":\"remove\",\"ids\":[\"existing-shape-id\"]}\n\
+Allowed colors: #171717, #78716c, #dc2626, #ea580c, #ca8a04, #16a34a, #2563eb, #7c3aed. \
+Place new content near the viewport center or beside the selection without overlapping existing shapes.";
+
+#[derive(Deserialize)]
+pub struct CanvasAiReq {
+    messages: Vec<ChatMsg>,
+    scene: Value,
+    viewport: Value,
+    selection_ids: Vec<String>,
+}
+
+fn parse_canvas_ai_json(raw: &str) -> (String, Value) {
+    let trimmed = raw.trim();
+    let stripped = trimmed
+        .strip_prefix("```json")
+        .or_else(|| trimmed.strip_prefix("```"))
+        .and_then(|s| s.strip_suffix("```"))
+        .map(str::trim)
+        .unwrap_or(trimmed);
+    if let Ok(v) = serde_json::from_str::<Value>(stripped) {
+        if v.is_object() {
+            let reply = v["reply"].as_str().unwrap_or("Done.").to_string();
+            let ops = if v["ops"].is_array() {
+                v["ops"].clone()
+            } else {
+                json!([])
+            };
+            return (reply, ops);
+        }
+    }
+    (trimmed.to_string(), json!([]))
+}
+
+pub async fn canvas_ai(
+    State(s): State<AppState>,
+    user: User,
+    Json(b): Json<CanvasAiReq>,
+) -> Res<Json<Value>> {
+    if b.messages.is_empty() || b.messages.len() > 40 {
+        return Err(AppError::new(
+            StatusCode::BAD_REQUEST,
+            "provide 1 to 40 messages",
+        ));
+    }
+    let scene_str = serde_json::to_string(&json!({
+        "viewport": b.viewport,
+        "selection_ids": b.selection_ids,
+        "shapes": b.scene,
+    }))
+    .unwrap_or_else(|_| "{}".into());
+    if scene_str.chars().count() > 48_000 {
+        return Err(AppError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "canvas scene is too large",
+        ));
+    }
+
+    let mut msgs: Vec<Value> = Vec::new();
+    for m in &b.messages {
+        let role = match m.role.as_str() {
+            "user" | "assistant" => m.role.as_str(),
+            _ => return Err(AppError::new(StatusCode::BAD_REQUEST, "invalid chat role")),
+        };
+        let c = m.content.trim();
+        if c.is_empty() {
+            continue;
+        }
+        if c.chars().count() > 8000 {
+            return Err(AppError::new(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "message is too long",
+            ));
+        }
+        msgs.push(json!({ "role": role, "content": c }));
+    }
+    if msgs.is_empty() {
+        return Err(AppError::new(
+            StatusCode::BAD_REQUEST,
+            "enter a prompt for the canvas",
+        ));
+    }
+    if let Some(last) = msgs.last_mut() {
+        if last["role"] == "user" {
+            let orig = last["content"].as_str().unwrap_or("");
+            last["content"] = json!(format!("<scene>{scene_str}</scene>\n\n{orig}"));
+        }
+    }
+
+    let p = provider_for(&s, user.id).await?;
+    let body = match p.preset.wire {
+        Wire::Anthropic => anthropic_body_messages(&p.model, CANVAS_AI_SYSTEM, msgs),
+        Wire::OpenAi => openai_body_messages(&p.model, CANVAS_AI_SYSTEM, msgs),
+    };
+    let (raw, model) = send_completion(&s, &p, body).await?;
+    let (reply, ops) = parse_canvas_ai_json(&raw);
+    Ok(Json(json!({ "reply": reply, "ops": ops, "agent_id": model })))
+}
+
 const ANNOTATE_SYSTEM: &str = "You annotate part of a user's whiteboard: a hand-drawn sketch, diagram, or equation. \
 Reply with one short sticky note (under 240 characters): say what it shows and add one useful insight, check, or correction \
 (for example, verify an equation or name the pattern in a diagram). Plain text only, no preamble, no markdown. \
@@ -875,5 +984,8 @@ mod tests {
             openai_body_messages("m", "s", vec![json!({ "role": "user", "content": "hi" })])["messages"].as_array().unwrap().len(),
             2
         );
+        let (reply, ops) = parse_canvas_ai_json("```json\n{\"reply\":\"Drew box\",\"ops\":[{\"op\":\"create\"}]}\n```");
+        assert_eq!(reply, "Drew box");
+        assert_eq!(ops.as_array().unwrap().len(), 1);
     }
 }
