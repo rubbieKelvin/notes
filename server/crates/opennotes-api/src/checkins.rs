@@ -5,7 +5,7 @@ use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
 };
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -26,6 +26,29 @@ async fn ensure_access(s: &AppState, user_id: Uuid, doc_id: Uuid, write: bool) -
 fn parse_day(raw: &str) -> Res<NaiveDate> {
     NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d")
         .map_err(|_| AppError::new(StatusCode::BAD_REQUEST, "day must be YYYY-MM-DD"))
+}
+
+fn ensure_not_past(day: NaiveDate) -> Res<()> {
+    // Allow 1 day slack for client timezones (UTC-12 to UTC+14).
+    if day < Utc::now().date_naive() - Duration::days(1) {
+        return Err(AppError::new(
+            StatusCode::FORBIDDEN,
+            "previous days cannot be edited",
+        ));
+    }
+    Ok(())
+}
+
+async fn is_published(s: &AppState, checkin_id: Uuid, doc_id: Uuid, day: NaiveDate) -> Res<bool> {
+    let published: Option<bool> = sqlx::query_scalar(
+        "SELECT status = 'published' FROM checkins WHERE checkin_id = $1 AND doc_id = $2 AND day = $3",
+    )
+    .bind(checkin_id)
+    .bind(doc_id)
+    .bind(day)
+    .fetch_optional(&s.db)
+    .await?;
+    Ok(published.unwrap_or(false))
 }
 
 fn valid_mood(color: Option<&str>) -> Res<Option<&str>> {
@@ -208,6 +231,13 @@ pub async fn upsert(
 ) -> Res<Json<Value>> {
     ensure_access(&s, user.id, b.doc_id, true).await?;
     let day = parse_day(&b.day)?;
+    ensure_not_past(day)?;
+    if is_published(&s, checkin_id, b.doc_id, day).await? {
+        return Err(AppError::new(
+            StatusCode::CONFLICT,
+            "check-in for this day is already published",
+        ));
+    }
     let mood_color = valid_mood(b.mood_color.as_deref())?.map(String::from);
     let mood_emoji = b
         .mood_emoji
@@ -292,6 +322,13 @@ pub async fn create_item(
 ) -> Res<Json<Value>> {
     ensure_access(&s, user.id, b.doc_id, true).await?;
     let day = parse_day(&b.day)?;
+    ensure_not_past(day)?;
+    if is_published(&s, checkin_id, b.doc_id, day).await? {
+        return Err(AppError::new(
+            StatusCode::CONFLICT,
+            "cannot add items after publishing",
+        ));
+    }
     let kind = match b.kind.as_str() {
         "plan" | "happened" => b.kind.as_str(),
         _ => {
@@ -354,6 +391,14 @@ pub async fn patch_item(
 ) -> Res<Json<Value>> {
     ensure_access(&s, user.id, b.doc_id, true).await?;
     let day = parse_day(&b.day)?;
+    ensure_not_past(day)?;
+    let published = is_published(&s, checkin_id, b.doc_id, day).await?;
+    if published && b.text.is_some() {
+        return Err(AppError::new(
+            StatusCode::CONFLICT,
+            "cannot edit item text after publishing",
+        ));
+    }
     if let Some(ref t) = b.text {
         let trimmed = t.trim();
         if trimmed.is_empty() || trimmed.chars().count() > MAX_TEXT {
@@ -370,7 +415,7 @@ pub async fn patch_item(
            completed_day = CASE WHEN $4 IS NULL THEN completed_day ELSE $5 END, \
            text = COALESCE(NULLIF(TRIM($6), ''), text), \
            updated_at = NOW() \
-         WHERE id = $1 AND checkin_id = $2 AND doc_id = $3 \
+         WHERE id = $1 AND checkin_id = $2 AND doc_id = $3 AND (NOT $7 OR kind = 'plan') \
          RETURNING id, kind, text, done, planned_day, completed_day, position",
     )
     .bind(item_id)
@@ -379,6 +424,7 @@ pub async fn patch_item(
     .bind(b.done)
     .bind(completed_day_opt.flatten())
     .bind(b.text)
+    .bind(published)
     .fetch_optional(&s.db)
     .await?;
 
@@ -389,6 +435,7 @@ pub async fn patch_item(
 #[derive(Deserialize)]
 pub struct DeleteItemQuery {
     doc_id: Uuid,
+    day: String,
 }
 
 pub async fn delete_item(
@@ -398,6 +445,14 @@ pub async fn delete_item(
     Query(q): Query<DeleteItemQuery>,
 ) -> Res<StatusCode> {
     ensure_access(&s, user.id, q.doc_id, true).await?;
+    let day = parse_day(&q.day)?;
+    ensure_not_past(day)?;
+    if is_published(&s, checkin_id, q.doc_id, day).await? {
+        return Err(AppError::new(
+            StatusCode::CONFLICT,
+            "cannot delete items after publishing",
+        ));
+    }
     let res = sqlx::query(
         "DELETE FROM checkin_items WHERE id = $1 AND checkin_id = $2 AND doc_id = $3",
     )

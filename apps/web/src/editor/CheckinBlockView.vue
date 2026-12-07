@@ -8,6 +8,7 @@ import {
   Plus,
   Send,
   Shuffle,
+  Smile,
   Trash2,
   X,
 } from '@lucide/vue'
@@ -15,6 +16,7 @@ import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
 import { computed, onMounted, ref, watch } from 'vue'
 import { api, errorText } from '../api'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { uploadFile } from '../files'
 import { toast } from '../ui/feedback'
 import type { CheckinBlockOptions } from './CheckinBlock'
@@ -46,10 +48,10 @@ type HistoryItem = {
   mood_emoji: string | null
 }
 
-const MOOD_GROUPS: { color: MoodColor; label: string; border: string; emojis: string[] }[] = [
-  { color: 'green', label: 'Green', border: 'border-l-emerald-500', emojis: ['😎', '😊', '😄', '🤓'] },
-  { color: 'yellow', label: 'Yellow', border: 'border-l-amber-400', emojis: ['😬', '😕', '😮', '😐'] },
-  { color: 'red', label: 'Red', border: 'border-l-rose-500', emojis: ['🤒', '😢', '😣', '😩'] },
+const MOOD_GROUPS: { color: MoodColor; label: string; dot: string; emojis: string[] }[] = [
+  { color: 'green', label: 'Green', dot: 'bg-emerald-500', emojis: ['😎', '😊', '😄', '🤓'] },
+  { color: 'yellow', label: 'Yellow', dot: 'bg-amber-400', emojis: ['😬', '😕', '😮', '😐'] },
+  { color: 'red', label: 'Red', dot: 'bg-rose-500', emojis: ['🤒', '😢', '😣', '😩'] },
 ]
 
 const QUESTIONS = [
@@ -103,7 +105,6 @@ function seededQuestion(checkinId: string, day: string): string {
 const props = defineProps(nodeViewProps)
 const opts = props.extension.options as CheckinBlockOptions
 
-// Ensure legacy/empty nodes get a stable checkinId once.
 const checkinId = computed(() => {
   if (!props.node.attrs.checkinId && !opts.readOnly) {
     const id = crypto.randomUUID()
@@ -121,6 +122,7 @@ const uploading = ref(false)
 const status = ref<'draft' | 'published'>('draft')
 const moodColor = ref<MoodColor | null>(null)
 const moodEmoji = ref<string | null>(null)
+const moodOpen = ref(false)
 const question = ref('')
 const answer = ref('')
 const imageFileId = ref<string | null>(null)
@@ -135,9 +137,12 @@ const historyOpen = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const isToday = computed(() => currentDay.value === today)
+const canEditEntry = computed(() => !opts.readOnly && isToday.value && status.value !== 'published')
+const canTogglePlan = computed(() => !opts.readOnly && isToday.value)
 const hasCarryOver = computed(
-  () => isToday.value && planItems.value.some((i) => i.planned_day < currentDay.value && !i.done),
+  () => canEditEntry.value && planItems.value.some((i) => i.planned_day < currentDay.value && !i.done),
 )
+
 const moodDotClass = (c: MoodColor | null) =>
   c === 'green'
     ? 'bg-emerald-500'
@@ -146,6 +151,15 @@ const moodDotClass = (c: MoodColor | null) =>
       : c === 'red'
         ? 'bg-rose-500'
         : 'bg-muted-foreground/40'
+
+const moodRingClass = (c: MoodColor | null) =>
+  c === 'green'
+    ? 'ring-2 ring-emerald-500/60 bg-emerald-500/10'
+    : c === 'yellow'
+      ? 'ring-2 ring-amber-400/60 bg-amber-400/10'
+      : c === 'red'
+        ? 'ring-2 ring-rose-500/60 bg-rose-500/10'
+        : 'border border-dashed'
 
 async function load(day = currentDay.value) {
   if (!checkinId.value || !opts.docId) return
@@ -175,6 +189,9 @@ async function load(day = currentDay.value) {
     planItems.value = res.plan_items
     happenedItems.value = res.happened_items
     history.value = res.history
+    addingPlan.value = false
+    addingHappened.value = false
+    moodOpen.value = false
   } catch (e) {
     toast(errorText(e), 'error')
   } finally {
@@ -183,7 +200,7 @@ async function load(day = currentDay.value) {
 }
 
 async function save(publish = false) {
-  if (opts.readOnly || !checkinId.value || !opts.docId) return
+  if (!canEditEntry.value || !checkinId.value || !opts.docId) return
   saving.value = true
   try {
     const res = await api<{ entry: Entry }>(`/v1/checkins/${checkinId.value}`, {
@@ -209,7 +226,12 @@ async function save(publish = false) {
     }
     if (idx >= 0) history.value[idx] = item
     else history.value = [item, ...history.value].sort((a, b) => b.day.localeCompare(a.day))
-    if (publish) toast('Check-in published')
+    if (publish) {
+      addingPlan.value = false
+      addingHappened.value = false
+      moodOpen.value = false
+      toast('Check-in published')
+    }
   } catch (e) {
     toast(errorText(e), 'error')
   } finally {
@@ -218,14 +240,15 @@ async function save(publish = false) {
 }
 
 function selectMood(color: MoodColor, emoji: string) {
-  if (opts.readOnly) return
+  if (!canEditEntry.value) return
   moodColor.value = color
   moodEmoji.value = emoji
+  moodOpen.value = false
   void save(false)
 }
 
 function shuffleQuestion() {
-  if (opts.readOnly) return
+  if (!canEditEntry.value) return
   const pool = QUESTIONS.filter((q) => q !== question.value)
   question.value = pool[Math.floor(Math.random() * pool.length)] ?? QUESTIONS[0]!
   void save(false)
@@ -233,7 +256,7 @@ function shuffleQuestion() {
 
 async function addItem(kind: 'plan' | 'happened') {
   const text = (kind === 'plan' ? newPlanText.value : newHappenedText.value).trim()
-  if (!text || opts.readOnly || !checkinId.value || !opts.docId) return
+  if (!text || !canEditEntry.value || !checkinId.value || !opts.docId) return
   if (kind === 'plan') {
     newPlanText.value = ''
     addingPlan.value = false
@@ -253,7 +276,7 @@ async function addItem(kind: 'plan' | 'happened') {
 }
 
 async function toggleItem(item: CheckinItem) {
-  if (opts.readOnly || !checkinId.value || !opts.docId) return
+  if (!canTogglePlan.value || !checkinId.value || !opts.docId) return
   try {
     await api(`/v1/checkins/${checkinId.value}/items/${item.id}`, {
       method: 'PATCH',
@@ -266,11 +289,12 @@ async function toggleItem(item: CheckinItem) {
 }
 
 async function deleteItem(item: CheckinItem) {
-  if (opts.readOnly || !checkinId.value || !opts.docId) return
+  if (!canEditEntry.value || !checkinId.value || !opts.docId) return
   try {
-    await api(`/v1/checkins/${checkinId.value}/items/${item.id}?doc_id=${encodeURIComponent(opts.docId)}`, {
-      method: 'DELETE',
-    })
+    await api(
+      `/v1/checkins/${checkinId.value}/items/${item.id}?doc_id=${encodeURIComponent(opts.docId)}&day=${encodeURIComponent(currentDay.value)}`,
+      { method: 'DELETE' },
+    )
     await load(currentDay.value)
   } catch (e) {
     toast(errorText(e), 'error')
@@ -279,7 +303,7 @@ async function deleteItem(item: CheckinItem) {
 
 async function onPickImage(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0]
-  if (!file || opts.readOnly) return
+  if (!file || !canEditEntry.value) return
   uploading.value = true
   try {
     const info = await uploadFile(file, { doc: opts.docId })
@@ -309,15 +333,60 @@ onMounted(() => void load(currentDay.value))
     class="not-prose my-6 rounded-xl border bg-card text-card-foreground"
     contenteditable="false"
   >
-    <!-- Header & History Navigation -->
-    <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+    <!-- Header, Mood Picker, History Navigator -->
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
       <div class="flex min-w-0 items-center gap-2">
+        <Popover v-if="canEditEntry" v-model:open="moodOpen">
+          <PopoverTrigger as-child>
+            <button
+              type="button"
+              aria-label="Pick mood"
+              title="Pick mood"
+              class="grid size-7 shrink-0 place-items-center rounded-full text-base transition-colors hover:bg-accent"
+              :class="moodRingClass(moodColor)"
+            >
+              <span v-if="moodEmoji">{{ moodEmoji }}</span>
+              <Smile v-else class="size-4 text-muted-foreground" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" class="w-64 p-2.5">
+            <div class="space-y-2">
+              <div v-for="g in MOOD_GROUPS" :key="g.color" class="flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                  <span class="size-2 rounded-full" :class="g.dot" />
+                  {{ g.label }}
+                </span>
+                <div class="flex gap-1">
+                  <button
+                    v-for="em in g.emojis"
+                    :key="em"
+                    type="button"
+                    class="grid size-7 place-items-center rounded-md text-base transition-transform hover:scale-110 hover:bg-accent"
+                    :class="moodColor === g.color && moodEmoji === em && 'bg-accent ring-2 ring-ring'"
+                    @click="selectMood(g.color, em)"
+                  >
+                    {{ em }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </PopoverContent>
+        </Popover>
+        <span
+          v-else-if="moodEmoji"
+          class="grid size-7 shrink-0 place-items-center rounded-full text-base"
+          :class="moodRingClass(moodColor)"
+          :title="moodColor ?? undefined"
+        >
+          {{ moodEmoji }}
+        </span>
+
         <input
           :value="props.node.attrs.title"
-          :readonly="opts.readOnly"
+          :readonly="!canEditEntry"
           aria-label="Check-in title"
           maxlength="80"
-          class="min-w-24 rounded bg-transparent px-1 text-sm font-semibold outline-none [field-sizing:content] hover:bg-accent/60 focus:bg-background focus:ring-2 focus:ring-ring/40"
+          class="min-w-20 rounded bg-transparent px-1 text-sm font-semibold outline-none [field-sizing:content] hover:bg-accent/60 focus:bg-background focus:ring-2 focus:ring-ring/40"
           @input="props.updateAttributes({ title: ($event.target as HTMLInputElement).value })"
         />
         <span
@@ -374,14 +443,14 @@ onMounted(() => void load(currentDay.value))
         </Button>
 
         <Button
-          v-if="!opts.readOnly"
+          v-if="canEditEntry"
           size="xs"
           :disabled="saving"
           class="h-7 gap-1 px-2.5 text-xs"
           @click="save(true)"
         >
           <Send class="size-3" />
-          <span>{{ status === 'published' ? 'Republish' : 'Publish' }}</span>
+          <span>Publish</span>
         </Button>
 
         <!-- Point-in-time History Dropdown -->
@@ -414,58 +483,33 @@ onMounted(() => void load(currentDay.value))
       </div>
     </div>
 
-    <div class="space-y-4 p-4" :class="loading && 'opacity-60'">
-      <!-- Mood Section -->
-      <div class="rounded-lg border bg-background/50 p-3">
-        <p class="mb-2.5 text-xs font-semibold">How do you feel today?</p>
-        <div class="grid gap-2 sm:grid-cols-3">
-          <div
-            v-for="g in MOOD_GROUPS"
-            :key="g.color"
-            class="rounded-md border border-l-4 bg-background px-2.5 py-2"
-            :class="g.border"
-          >
-            <p class="mb-1.5 text-[11px] font-medium text-muted-foreground">{{ g.label }}</p>
-            <div class="flex flex-wrap gap-1">
-              <button
-                v-for="em in g.emojis"
-                :key="em"
-                type="button"
-                :disabled="opts.readOnly"
-                class="grid size-7 place-items-center rounded-md text-base transition-transform hover:scale-110 hover:bg-accent"
-                :class="moodColor === g.color && moodEmoji === em && 'bg-accent ring-2 ring-ring'"
-                @click="selectMood(g.color, em)"
-              >
-                {{ em }}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
+    <div class="space-y-3 px-4 py-3" :class="loading && 'opacity-60'">
       <!-- Carry-over hint -->
       <div
         v-if="hasCarryOver"
-        class="rounded-lg border border-ai-300/60 bg-ai-50/70 px-3 py-2 text-xs text-ai-700 dark:border-ai-700/50 dark:bg-ai-700/20 dark:text-ai-300"
+        class="rounded-md border border-ai-300/60 bg-ai-50/70 px-2.5 py-1.5 text-xs text-ai-700 dark:border-ai-700/50 dark:bg-ai-700/20 dark:text-ai-300"
       >
-        Unfinished items from your last check-in carried over below. Check off what you completed to move it to What happened.
+        Unfinished items from your last check-in carried over below.
       </div>
 
       <!-- Plan -->
-      <div class="space-y-2">
-        <p class="text-xs font-semibold">Plan</p>
-        <div class="space-y-1">
+      <div v-if="canEditEntry || planItems.length" class="space-y-1.5">
+        <p class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Plan</p>
+        <div class="space-y-0.5">
           <div
             v-for="item in planItems"
             :key="item.id"
-            class="group flex items-center justify-between gap-2 rounded-md px-2 py-1 text-sm hover:bg-accent/50"
+            class="group flex items-center justify-between gap-2 rounded-md px-1.5 py-0.5 text-sm hover:bg-accent/40"
           >
-            <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+            <label
+              class="flex min-w-0 flex-1 items-center gap-2"
+              :class="canTogglePlan ? 'cursor-pointer' : 'cursor-default'"
+            >
               <input
                 type="checkbox"
                 :checked="item.done"
-                :disabled="opts.readOnly"
-                class="size-4 rounded border-input accent-primary"
+                :disabled="!canTogglePlan"
+                class="size-3.5 rounded border-input accent-primary"
                 @change="toggleItem(item)"
               />
               <span class="truncate" :class="item.done && 'text-muted-foreground line-through'">
@@ -473,13 +517,13 @@ onMounted(() => void load(currentDay.value))
               </span>
               <span
                 v-if="item.planned_day < currentDay"
-                class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                class="shrink-0 rounded bg-muted px-1.5 py-px text-[10px] text-muted-foreground"
               >
                 from {{ formatDayLabel(item.planned_day, today) }}
               </span>
             </label>
             <button
-              v-if="!opts.readOnly"
+              v-if="canEditEntry"
               type="button"
               aria-label="Remove item"
               class="opacity-0 text-muted-foreground hover:text-destructive group-hover:opacity-100"
@@ -490,24 +534,24 @@ onMounted(() => void load(currentDay.value))
           </div>
         </div>
 
-        <form v-if="addingPlan" class="flex items-center gap-1.5" @submit.prevent="addItem('plan')">
+        <form v-if="canEditEntry && addingPlan" class="flex items-center gap-1.5 pt-1" @submit.prevent="addItem('plan')">
           <input
             v-model="newPlanText"
             type="text"
             placeholder="Add a task for today…"
-            class="h-8 flex-1 rounded-md border bg-background px-2.5 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+            class="h-7 flex-1 rounded-md border bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring/40"
             autofocus
             @keydown.escape="addingPlan = false"
           />
-          <Button type="submit" size="xs" class="h-8 px-2.5">Add</Button>
-          <Button type="button" variant="ghost" size="icon-xs" class="size-8" @click="addingPlan = false">
+          <Button type="submit" size="xs" class="h-7 px-2.5 text-xs">Add</Button>
+          <Button type="button" variant="ghost" size="icon-xs" class="size-7" @click="addingPlan = false">
             <X class="size-3.5" />
           </Button>
         </form>
         <button
-          v-else-if="!opts.readOnly"
+          v-else-if="canEditEntry"
           type="button"
-          class="inline-flex items-center gap-1.5 text-xs font-medium text-ai-600 hover:text-ai-700 dark:text-ai-300"
+          class="inline-flex items-center gap-1 text-xs font-medium text-ai-600 hover:text-ai-700 dark:text-ai-300"
           @click="addingPlan = true"
         >
           <Plus class="size-3.5" />
@@ -516,22 +560,22 @@ onMounted(() => void load(currentDay.value))
       </div>
 
       <!-- What happened -->
-      <div class="space-y-2">
-        <p class="text-xs font-semibold">What happened</p>
-        <div class="space-y-1">
+      <div v-if="canEditEntry || happenedItems.length" class="space-y-1.5">
+        <p class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">What happened</p>
+        <div class="space-y-0.5">
           <div
             v-for="item in happenedItems"
             :key="item.id"
-            class="group flex items-center justify-between gap-2 rounded-md px-2 py-1 text-sm hover:bg-accent/50"
+            class="group flex items-center justify-between gap-2 rounded-md px-1.5 py-0.5 text-sm hover:bg-accent/40"
           >
-            <div class="flex min-w-0 flex-1 items-center gap-2.5">
-              <span class="grid size-4 shrink-0 place-items-center rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">
-                <Check class="size-3" />
+            <div class="flex min-w-0 flex-1 items-center gap-2">
+              <span class="grid size-3.5 shrink-0 place-items-center rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">
+                <Check class="size-2.5" />
               </span>
               <span class="truncate">{{ item.text }}</span>
             </div>
             <button
-              v-if="!opts.readOnly"
+              v-if="canEditEntry"
               type="button"
               aria-label="Remove item"
               class="opacity-0 text-muted-foreground hover:text-destructive group-hover:opacity-100"
@@ -542,24 +586,24 @@ onMounted(() => void load(currentDay.value))
           </div>
         </div>
 
-        <form v-if="addingHappened" class="flex items-center gap-1.5" @submit.prevent="addItem('happened')">
+        <form v-if="canEditEntry && addingHappened" class="flex items-center gap-1.5 pt-1" @submit.prevent="addItem('happened')">
           <input
             v-model="newHappenedText"
             type="text"
             placeholder="Record something that happened…"
-            class="h-8 flex-1 rounded-md border bg-background px-2.5 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+            class="h-7 flex-1 rounded-md border bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring/40"
             autofocus
             @keydown.escape="addingHappened = false"
           />
-          <Button type="submit" size="xs" class="h-8 px-2.5">Add</Button>
-          <Button type="button" variant="ghost" size="icon-xs" class="size-8" @click="addingHappened = false">
+          <Button type="submit" size="xs" class="h-7 px-2.5 text-xs">Add</Button>
+          <Button type="button" variant="ghost" size="icon-xs" class="size-7" @click="addingHappened = false">
             <X class="size-3.5" />
           </Button>
         </form>
         <button
-          v-else-if="!opts.readOnly"
+          v-else-if="canEditEntry"
           type="button"
-          class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+          class="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
           @click="addingHappened = true"
         >
           <Plus class="size-3.5" />
@@ -567,18 +611,15 @@ onMounted(() => void load(currentDay.value))
         </button>
       </div>
 
-      <!-- Random Question -->
-      <div class="space-y-2 rounded-lg border bg-background/50 p-3">
+      <!-- Daily reflection (separated by a stroke border, no card box) -->
+      <div class="space-y-2 border-t pt-3">
         <div class="flex items-start justify-between gap-2">
-          <div>
-            <p class="text-[11px] text-muted-foreground">Daily reflection</p>
-            <p class="text-sm font-medium">{{ question }}</p>
-          </div>
+          <p class="text-xs font-medium">{{ question }}</p>
           <Button
-            v-if="!opts.readOnly"
+            v-if="canEditEntry"
             variant="ghost"
             size="xs"
-            class="h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+            class="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
             title="Pick another random question"
             @click="shuffleQuestion"
           >
@@ -587,44 +628,53 @@ onMounted(() => void load(currentDay.value))
           </Button>
         </div>
 
-        <textarea
-          v-model="answer"
-          :readonly="opts.readOnly"
-          rows="2"
-          placeholder="Write your thoughts…"
-          class="w-full resize-y rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-          @blur="save(false)"
-        />
+        <template v-if="canEditEntry">
+          <textarea
+            v-model="answer"
+            rows="2"
+            placeholder="Write your thoughts…"
+            class="w-full resize-y rounded-md border bg-background px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+            @blur="save(false)"
+          />
+          <div v-if="imageFileId" class="relative inline-block">
+            <img
+              :src="`/v1/files/${imageFileId}`"
+              alt="Check-in attachment"
+              class="max-h-36 rounded-md border object-cover"
+            />
+            <button
+              type="button"
+              aria-label="Remove image"
+              class="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full border bg-background/90 text-foreground hover:text-destructive"
+              @click="imageFileId = null; save(false)"
+            >
+              <X class="size-3.5" />
+            </button>
+          </div>
+          <div>
+            <input ref="fileInput" type="file" accept="image/*" class="hidden" @change="onPickImage" />
+            <button
+              type="button"
+              :disabled="uploading"
+              class="inline-flex items-center gap-1.5 text-xs font-medium text-ai-600 hover:text-ai-700 disabled:opacity-50 dark:text-ai-300"
+              @click="fileInput?.click()"
+            >
+              <ImagePlus class="size-3.5" />
+              <span>{{ uploading ? 'Uploading…' : 'Attach an image' }}</span>
+            </button>
+          </div>
+        </template>
 
-        <div v-if="imageFileId" class="relative inline-block">
+        <template v-else>
+          <p v-if="answer" class="whitespace-pre-wrap text-sm text-foreground/90">{{ answer }}</p>
+          <p v-else class="text-xs italic text-muted-foreground">No reflection recorded.</p>
           <img
+            v-if="imageFileId"
             :src="`/v1/files/${imageFileId}`"
             alt="Check-in attachment"
             class="max-h-40 rounded-md border object-cover"
           />
-          <button
-            v-if="!opts.readOnly"
-            type="button"
-            aria-label="Remove image"
-            class="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-background/90 text-foreground border hover:text-destructive"
-            @click="imageFileId = null; save(false)"
-          >
-            <X class="size-3.5" />
-          </button>
-        </div>
-
-        <div v-if="!opts.readOnly" class="flex items-center justify-between">
-          <input ref="fileInput" type="file" accept="image/*" class="hidden" @change="onPickImage" />
-          <button
-            type="button"
-            :disabled="uploading"
-            class="inline-flex items-center gap-1.5 text-xs font-medium text-ai-600 hover:text-ai-700 disabled:opacity-50 dark:text-ai-300"
-            @click="fileInput?.click()"
-          >
-            <ImagePlus class="size-3.5" />
-            <span>{{ uploading ? 'Uploading…' : 'Attach an image' }}</span>
-          </button>
-        </div>
+        </template>
       </div>
     </div>
   </NodeViewWrapper>
