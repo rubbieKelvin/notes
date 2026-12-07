@@ -2,8 +2,10 @@
 import {
   Calendar,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  CircleDashed,
   ImagePlus,
   Plus,
   Send,
@@ -336,50 +338,68 @@ onMounted(() => void load(currentDay.value))
     <!-- Header, Mood Picker, History Navigator -->
     <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
       <div class="flex min-w-0 items-center gap-2">
-        <Popover v-if="canEditEntry" v-model:open="moodOpen">
-          <PopoverTrigger as-child>
-            <button
-              type="button"
-              aria-label="Pick mood"
-              title="Pick mood"
-              class="grid size-7 shrink-0 place-items-center rounded-full text-base transition-colors hover:bg-accent"
-              :class="moodRingClass(moodColor)"
-            >
-              <span v-if="moodEmoji">{{ moodEmoji }}</span>
-              <Smile v-else class="size-4 text-muted-foreground" />
-            </button>
-          </PopoverTrigger>
-          <PopoverContent align="start" class="w-64 p-2.5">
-            <div class="space-y-2">
-              <div v-for="g in MOOD_GROUPS" :key="g.color" class="flex items-center justify-between gap-2">
-                <span class="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-                  <span class="size-2 rounded-full" :class="g.dot" />
-                  {{ g.label }}
-                </span>
-                <div class="flex gap-1">
-                  <button
-                    v-for="em in g.emojis"
-                    :key="em"
-                    type="button"
-                    class="grid size-7 place-items-center rounded-md text-base transition-transform hover:scale-110 hover:bg-accent"
-                    :class="moodColor === g.color && moodEmoji === em && 'bg-accent ring-2 ring-ring'"
-                    @click="selectMood(g.color, em)"
-                  >
-                    {{ em }}
-                  </button>
+        <div
+          class="inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5"
+          :class="
+            status === 'published'
+              ? 'border-emerald-500/30 bg-emerald-500/10'
+              : 'bg-background'
+          "
+        >
+          <span
+            class="grid size-5 place-items-center"
+            :title="status === 'published' ? 'Published' : 'Draft'"
+            :aria-label="status === 'published' ? 'Published' : 'Draft'"
+          >
+            <CheckCircle2 v-if="status === 'published'" class="size-3.5 text-emerald-600 dark:text-emerald-400" />
+            <CircleDashed v-else class="size-3.5 text-muted-foreground" />
+          </span>
+
+          <Popover v-if="canEditEntry" v-model:open="moodOpen">
+            <PopoverTrigger as-child>
+              <button
+                type="button"
+                aria-label="Pick mood"
+                title="Pick mood"
+                class="grid size-6 place-items-center rounded-full text-sm transition-colors hover:bg-accent"
+                :class="moodRingClass(moodColor)"
+              >
+                <span v-if="moodEmoji">{{ moodEmoji }}</span>
+                <Smile v-else class="size-3.5 text-muted-foreground" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" class="w-64 p-2.5">
+              <div class="space-y-2">
+                <div v-for="g in MOOD_GROUPS" :key="g.color" class="flex items-center justify-between gap-2">
+                  <span class="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                    <span class="size-2 rounded-full" :class="g.dot" />
+                    {{ g.label }}
+                  </span>
+                  <div class="flex gap-1">
+                    <button
+                      v-for="em in g.emojis"
+                      :key="em"
+                      type="button"
+                      class="grid size-7 place-items-center rounded-md text-base transition-transform hover:scale-110 hover:bg-accent"
+                      :class="moodColor === g.color && moodEmoji === em && 'bg-accent ring-2 ring-ring'"
+                      @click="selectMood(g.color, em)"
+                    >
+                      {{ em }}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          </PopoverContent>
-        </Popover>
-        <span
-          v-else-if="moodEmoji"
-          class="grid size-7 shrink-0 place-items-center rounded-full text-base"
-          :class="moodRingClass(moodColor)"
-          :title="moodColor ?? undefined"
-        >
-          {{ moodEmoji }}
-        </span>
+            </PopoverContent>
+          </Popover>
+          <span
+            v-else-if="moodEmoji"
+            class="grid size-6 place-items-center rounded-full text-sm"
+            :class="moodRingClass(moodColor)"
+            :title="moodColor ?? undefined"
+          >
+            {{ moodEmoji }}
+          </span>
+        </div>
 
         <input
           :value="props.node.attrs.title"
@@ -389,16 +409,6 @@ onMounted(() => void load(currentDay.value))
           class="min-w-20 rounded bg-transparent px-1 text-sm font-semibold outline-none [field-sizing:content] hover:bg-accent/60 focus:bg-background focus:ring-2 focus:ring-ring/40"
           @input="props.updateAttributes({ title: ($event.target as HTMLInputElement).value })"
         />
-        <span
-          class="rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase"
-          :class="
-            status === 'published'
-              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-              : 'bg-muted text-muted-foreground'
-          "
-        >
-          {{ status }}
-        </span>
       </div>
 
       <div class="relative flex items-center gap-1.5">
