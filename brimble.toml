@@ -31,7 +31,7 @@ headers = { frame = "DENY", nosniff = true, hsts = true }
 [services.opennotes.env]
 BIND = "0.0.0.0:8080"
 COOKIE_SECURE = "true"
-ALLOW_SIGNUP = "true"
+ALLOW_SIGNUP = "false"
 ALLOW_PRIVATE_AI_URLS = "false"
 LOG_FORMAT = "json"
 RUST_LOG = "info"
