@@ -89,6 +89,14 @@ fn env(name: &str) -> Option<String> {
     return std::env::var(name).ok().filter(|v| !v.is_empty());
 }
 
+fn parse_bool(val: Option<&str>, default: bool) -> bool {
+    match val.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("false" | "0" | "no" | "off") => false,
+        Some("true" | "1" | "yes" | "on") => true,
+        _ => default,
+    }
+}
+
 async fn health(
     State(state): State<AppState>,
 ) -> Result<Json<serde_json::Value>, axum::http::StatusCode> {
@@ -231,7 +239,7 @@ async fn main() -> anyhow::Result<()> {
 
     let cfg = Config {
         cookie_secure: env("COOKIE_SECURE").map_or(true, |v| v != "false"),
-        allow_signup: env("ALLOW_SIGNUP").map_or(true, |v| v != "false"),
+        allow_signup: parse_bool(env("ALLOW_SIGNUP").as_deref(), true),
         anthropic_base: env("ANTHROPIC_BASE_URL")
             .unwrap_or_else(|| "https://api.anthropic.com".into()),
         allow_private_ai_urls: env("ALLOW_PRIVATE_AI_URLS").is_some_and(|v| v == "true"),
@@ -303,4 +311,19 @@ async fn shutdown_signal() {
     #[cfg(not(unix))]
     let term = std::future::pending::<Option<()>>();
     tokio::select! { _ = ctrl_c => {}, _ = term => {} }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn parse_bool_handles_variants() {
+        assert!(super::parse_bool(None, true));
+        assert!(!super::parse_bool(None, false));
+        for falsy in ["false", "FALSE", " false ", "0", "no", "off"] {
+            assert!(!super::parse_bool(Some(falsy), true), "{falsy}");
+        }
+        for truthy in ["true", "TRUE", " true ", "1", "yes", "on"] {
+            assert!(super::parse_bool(Some(truthy), false), "{truthy}");
+        }
+    }
 }

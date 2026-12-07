@@ -298,12 +298,20 @@ pub async fn verify_code(
     sign_in(&state, jar, email).await
 }
 
-/// Creates the account on first sign-in, gives it a username, and starts a session.
+/// Signs the user in and starts a session, creating the account on first sign-in when sign-ups are open.
 async fn sign_in(state: &AppState, jar: CookieJar, email: String) -> Res<(CookieJar, Json<Value>)> {
-    let id: Uuid = sqlx::query_scalar("INSERT INTO users (email) VALUES ($1) ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email RETURNING id")
-        .bind(&email)
-        .fetch_one(&state.db)
-        .await?;
+    let id: Uuid = if state.cfg.allow_signup {
+        sqlx::query_scalar("INSERT INTO users (email) VALUES ($1) ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email RETURNING id")
+            .bind(&email)
+            .fetch_one(&state.db)
+            .await?
+    } else {
+        sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+            .bind(&email)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or_else(|| AppError::new(StatusCode::FORBIDDEN, "sign-ups are disabled"))?
+    };
     ensure_username(state, id, &email).await?;
     Ok((
         start_session(state, jar, id).await?,
