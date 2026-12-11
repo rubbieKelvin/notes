@@ -16,13 +16,15 @@ anyhow = "1.0.104"
 axum = { version = "0.8.9", features = ["ws", "macros"] }
 axum-extra = { version = "0.12.6", features = ["cookie", "typed-header"] }
 base64 = "0.23.1"
+bytes = "1"
 chrono = { version = "0.4.45", features = ["serde"] }
 futures-util = "0.3.34"
+httpdate = "1"
 minijinja = "2"
-object_store = { version = "0.14.2", features = ["aws"] }
 rand = "0.10.4"
-reqwest = { version = "0.13.5", features = ["json"] }
+reqwest = { version = "0.13.5", features = ["json", "stream"] }
 rmcp = { version = "3.11.0", features = ["server", "transport-streamable-http-server", "macros"] }
+rusty-s3 = "0.7"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.2"
@@ -30,8 +32,10 @@ sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio
 thiserror = "2.0.21"
 time = "0.3.55"
 tokio = { version = "1.54.1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
 tower-http = { version = "0.6", features = ["trace", "request-id", "catch-panic", "fs"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+url = "2"
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 yrs = { version = "0.28.2", features = ["sync"] }

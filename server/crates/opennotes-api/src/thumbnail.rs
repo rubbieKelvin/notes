@@ -1,9 +1,8 @@
-//! Generates and caches 1200x630 SVG social-card thumbnails for public notes in ObjectStore (S3 or fs).
-use crate::{AppError, AppState, Res, sync, text};
+//! Generates and caches 1200x630 SVG social-card thumbnails for public notes in storage (S3 or fs).
+use crate::{AppError, AppState, Res, storage::StoreError, sync, text};
 use axum::http::StatusCode;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{DateTime, Utc};
-use object_store::{ObjectStoreExt, path::Path as StorePath};
 use serde_json::Value;
 use uuid::Uuid;
 use yrs::{
@@ -15,11 +14,11 @@ const W: f64 = 1200.0;
 const H: f64 = 630.0;
 const PREVIEW_H: f64 = 420.0;
 
-pub fn key(doc_id: Uuid) -> StorePath {
-    StorePath::from(format!("thumbnails/{doc_id}.svg"))
+pub fn key(doc_id: Uuid) -> String {
+    format!("thumbnails/{doc_id}.svg")
 }
 
-fn store_err(e: object_store::Error) -> AppError {
+fn store_err(e: StoreError) -> AppError {
     tracing::error!(error = %e, "thumbnail storage error");
     AppError::new(
         StatusCode::INTERNAL_SERVER_ERROR,
@@ -27,7 +26,7 @@ fn store_err(e: object_store::Error) -> AppError {
     )
 }
 
-/// Returns the cached thumbnail from ObjectStore if newer than `updated_at`, otherwise generates and stores it.
+/// Returns the cached thumbnail from storage if newer than `updated_at`, otherwise generates and stores it.
 pub async fn get_or_generate(
     s: &AppState,
     doc_id: Uuid,
@@ -37,11 +36,9 @@ pub async fn get_or_generate(
     updated_at: DateTime<Utc>,
 ) -> Res<Vec<u8>> {
     let k = key(doc_id);
-    if let Ok(res) = s.store.get(&k).await {
-        if res.meta.last_modified >= updated_at {
-            if let Ok(bytes) = res.bytes().await {
-                return Ok(bytes.to_vec());
-            }
+    if let Ok(obj) = s.store.get_bytes(&k).await {
+        if obj.last_modified >= updated_at {
+            return Ok(obj.bytes);
         }
     }
     let bytes = generate(s, doc_id, title, description, author).await?;
@@ -152,13 +149,10 @@ async fn generate(
             None => Preview::Fallback,
         },
         Some(FoundBlock::Image { file_id, mime }) => {
-            match s.store.get(&StorePath::from(file_id)).await {
-                Ok(obj) => match obj.bytes().await {
-                    Ok(bytes) => Preview::Image {
-                        mime,
-                        data_b64: STANDARD.encode(&bytes),
-                    },
-                    Err(_) => Preview::Fallback,
+            match s.store.get_bytes(&file_id).await {
+                Ok(obj) => Preview::Image {
+                    mime,
+                    data_b64: STANDARD.encode(&obj.bytes),
                 },
                 Err(_) => Preview::Fallback,
             }

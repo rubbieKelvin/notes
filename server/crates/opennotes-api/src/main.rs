@@ -12,6 +12,7 @@ mod links;
 mod mcp;
 mod share;
 mod spaces;
+mod storage;
 mod sync;
 mod text;
 mod thumbnail;
@@ -47,7 +48,7 @@ pub struct AppState {
     pub cfg: Arc<Config>,
     pub login_limiter: Arc<auth::LoginLimiter>,
     pub email: Arc<email::EmailService>,
-    pub store: Arc<dyn object_store::ObjectStore>,
+    pub store: Arc<storage::Store>,
 }
 
 pub struct Config {
@@ -257,11 +258,12 @@ async fn main() -> anyhow::Result<()> {
             .collect(),
     };
 
-    let store = files::store_from_env(env);
+    let http = reqwest::Client::new();
+    let store = Arc::new(storage::Store::from_env(env, http.clone()));
 
     let state = AppState {
         db: database.clone(),
-        http: reqwest::Client::new(),
+        http,
         cipher: Arc::new(
             crypto::Cipher::from_base64(&secret)
                 .expect("OPENNOTES_SECRET must be 32 bytes, base64"),

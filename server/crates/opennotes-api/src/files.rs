@@ -1,7 +1,7 @@
 //! Uploaded files: note attachments, canvas images, and the storage page. Bytes live in an object store under
-//! `<id>`: a local folder (STORAGE_DRIVER=fs, FILES_DIR) or any S3-compatible bucket (STORAGE_DRIVER=s3, AWS_* vars);
+//! `<id>`: a local folder (STORAGE_DRIVER=fs, FILES_DIR) or any S3-compatible bucket (STORAGE_DRIVER=s3);
 //! notes keep only the id, and `file_refs` (rebuilt from each note on save) records which notes show a file.
-use crate::{AppError, AppState, Res, auth::User, docs};
+use crate::{AppError, AppState, Res, auth::User, docs, storage::{StoreError, UploadSink}};
 use axum::{
     Json,
     body::Body,
@@ -11,14 +11,9 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use futures_util::StreamExt;
-use object_store::{
-    GetOptions, GetRange, ObjectStore, ObjectStoreExt, WriteMultipart, aws::AmazonS3Builder,
-    local::LocalFileSystem, path::Path as Key,
-};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use std::sync::Arc;
 use uuid::Uuid;
 
 const MB: u64 = 1024 * 1024;
@@ -122,49 +117,11 @@ fn disposition(kind: &str, name: &str) -> String {
     format!("{kind}; filename*=UTF-8''{enc}")
 }
 
-fn key(id: Uuid) -> Key {
-    Key::from(id.to_string())
+fn key(id: Uuid) -> String {
+    id.to_string()
 }
 
-/// STORAGE_DRIVER=s3 reads the bucket and credentials from AWS_BUCKET, AWS_REGION, AWS_ACCESS_KEY_ID,
-/// AWS_SECRET_ACCESS_KEY, and AWS_ENDPOINT (or AWS_ENDPOINT_URL) for S3-compatible services (R2, MinIO, …).
-/// Otherwise files go in FILES_DIR.
-pub fn store_from_env(env: fn(&str) -> Option<String>) -> Arc<dyn ObjectStore> {
-    match env("STORAGE_DRIVER").as_deref() {
-        Some("s3") => {
-            let mut b = AmazonS3Builder::from_env();
-            let endpoint = env("AWS_ENDPOINT")
-                .or_else(|| env("AWS_ENDPOINT_URL"))
-                .or_else(|| env("S3_ENDPOINT"));
-            if env("AWS_ENDPOINT").is_none() {
-                if let Some(ep) = &endpoint {
-                    b = b.with_endpoint(ep);
-                }
-            }
-            if env("AWS_REGION").as_deref() == Some("auto") && endpoint.is_none() {
-                panic!("STORAGE_DRIVER=s3 with AWS_REGION=auto requires AWS_ENDPOINT or AWS_ENDPOINT_URL");
-            }
-            tracing::info!(
-                bucket = env("AWS_BUCKET").unwrap_or_default(),
-                region = env("AWS_REGION").unwrap_or_default(),
-                endpoint = endpoint.as_deref().unwrap_or("amazonaws.com"),
-                "configured S3 object storage"
-            );
-            Arc::new(
-                b.build()
-                    .expect("STORAGE_DRIVER=s3 needs AWS_BUCKET and credentials"),
-            )
-        }
-        None | Some("fs") => {
-            let dir = env("FILES_DIR").unwrap_or_else(|| "data/files".into());
-            std::fs::create_dir_all(&dir).expect("cannot create FILES_DIR");
-            Arc::new(LocalFileSystem::new_with_prefix(dir).expect("cannot open FILES_DIR"))
-        }
-        Some(other) => panic!("unknown STORAGE_DRIVER {other:?}: use fs or s3"),
-    }
-}
-
-fn store_err(e: object_store::Error) -> AppError {
+fn store_err(e: StoreError) -> AppError {
     tracing::error!(error = %e, "file storage error");
     AppError::new(
         StatusCode::INTERNAL_SERVER_ERROR,
@@ -246,19 +203,17 @@ pub async fn upload(
 
     let id = Uuid::new_v4();
     let mut stream = body.into_data_stream();
-    // A multipart upload: parts go out as they fill, and nothing is visible under the key until it finishes.
-    let upload = match s.store.put_multipart(&key(id)).await {
+    let mut out = match s.store.begin_upload(&key(id)).await {
         Ok(u) => u,
         Err(e) => {
             drain_body(&mut stream, declared).await;
             return Err(store_err(e));
         }
     };
-    let mut out = WriteMultipart::new_with_chunk_size(upload, (8 * MB) as usize);
     let (mime, size) = match receive(&mut stream, &mut out, room, full).await {
         Ok(v) => v,
         Err(e) => {
-            let _ = out.abort().await;
+            out.abort().await;
             drain_body(&mut stream, declared).await;
             return Err(e);
         }
@@ -283,7 +238,7 @@ async fn drain_body(stream: &mut axum::body::BodyDataStream, declared: Option<u6
 
 async fn receive(
     stream: &mut axum::body::BodyDataStream,
-    out: &mut WriteMultipart,
+    out: &mut UploadSink<'_>,
     room: u64,
     full: impl Fn() -> AppError,
 ) -> Res<(&'static str, u64)> {
@@ -299,8 +254,7 @@ async fn receive(
             mime = Some(sniff(&head));
         }
         check(mime, size, room, &full)?;
-        out.wait_for_capacity(4).await.map_err(store_err)?; // backpressure: at most 4 parts in flight
-        out.write(&chunk);
+        out.write_chunk(&chunk).await.map_err(store_err)?;
     }
     if size == 0 {
         return Err(AppError::new(StatusCode::BAD_REQUEST, "the file is empty"));
@@ -419,19 +373,15 @@ pub async fn get(
     let mut res = if req.method() == Method::HEAD {
         Response::new(Body::empty())
     } else {
-        let opts = GetOptions {
-            range: range.map(|(a, b)| GetRange::Bounded(a..b + 1)),
-            ..Default::default()
-        };
-        let got = s
+        let body = s
             .store
-            .get_opts(&key(id), opts)
+            .get_stream(&key(id), range)
             .await
             .map_err(|e| match e {
-                object_store::Error::NotFound { .. } => missing(),
+                StoreError::NotFound => missing(),
                 e => store_err(e),
             })?;
-        Response::new(Body::from_stream(got.into_stream()))
+        Response::new(body)
     };
     let h = res.headers_mut();
     h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
