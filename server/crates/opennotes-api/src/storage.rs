@@ -550,9 +550,13 @@ async fn upload_part(
 
 async fn s3_status_err(op: &str, key: &str, resp: reqwest::Response) -> StoreError {
     let status = resp.status();
+    let final_host = resp.url().host_str().unwrap_or("").to_string();
+    let final_path = resp.url().path().to_string();
     let body = resp.text().await.unwrap_or_default();
     let snippet: String = body.chars().take(500).collect();
-    StoreError::Other(format!("S3 {op} {key} returned {status}: {snippet}"))
+    StoreError::Other(format!(
+        "S3 {op} {key} (host={final_host}, path={final_path}) returned {status}: {snippet}"
+    ))
 }
 
 fn map_fs_err(e: std::io::Error) -> StoreError {
@@ -564,7 +568,11 @@ fn map_fs_err(e: std::io::Error) -> StoreError {
 }
 
 fn first_env(env: fn(&str) -> Option<String>, names: &[&str]) -> Option<String> {
-    names.iter().find_map(|name| env(name))
+    names
+        .iter()
+        .find_map(|name| env(name))
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
 fn resolve_endpoint(raw: Option<&str>, region: &str) -> Result<Url, String> {
