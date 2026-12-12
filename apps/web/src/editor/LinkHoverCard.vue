@@ -34,7 +34,8 @@ function scheduleHide() {
 function positionCard(el: HTMLElement) {
   const box = props.column.getBoundingClientRect()
   const r = el.getBoundingClientRect()
-  left.value = Math.max(0, Math.min(r.left - box.left, box.width - 300))
+  const cardW = Math.min(288, box.width)
+  left.value = Math.max(0, Math.min(r.left - box.left, box.width - cardW))
   top.value = r.bottom - box.top + 8
 }
 
@@ -107,7 +108,7 @@ onBeforeUnmount(() => {
     data-link-hover-card
     role="dialog"
     aria-label="Link preview"
-    class="absolute z-40 w-72 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg"
+    class="absolute z-40 w-[min(18rem,100%)] overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg"
     :style="{ top: `${top}px`, left: `${left}px` }"
     @mouseenter="clearHide"
     @mouseleave="scheduleHide"

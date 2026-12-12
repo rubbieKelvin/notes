@@ -241,12 +241,12 @@ async function toggleLink() {
 </script>
 
 <template>
-  <header class="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-2 px-4 py-3 text-sm [&>*]:pointer-events-auto">
-    <div class="flex shrink-0 items-center gap-0.5 rounded-full border bg-background/85 p-0.5 text-sm backdrop-blur">
+  <header class="pointer-events-none fixed inset-x-0 top-0 z-40 flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 text-sm sm:flex-nowrap sm:px-4 sm:py-3 [&>*]:pointer-events-auto">
+    <div class="flex min-w-0 shrink items-center gap-0.5 rounded-full border bg-background/85 p-0.5 text-sm backdrop-blur">
       <UserMenu :me="me" />
       <NoteSwitcher :doc="doc" :docs="docs" :title="title" />
       <Button v-if="!readOnly" variant="ghost" size="icon-sm" class="rounded-full text-muted-foreground" aria-label="Edit title and description" title="Edit title and description" @click="details?.show()"><Pencil /></Button>
-      <span v-if="sharedBy" class="mx-1 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground" data-shared-badge>{{ sharedBy }}</span>
+      <span v-if="sharedBy" class="mx-1 hidden rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground sm:inline-block" data-shared-badge>{{ sharedBy }}</span>
       <button
         v-if="!readOnly || status !== 'connected'"
         type="button"
@@ -261,10 +261,10 @@ async function toggleLink() {
         <span v-else>{{ syncBadge.label }}</span>
       </button>
     </div>
-    <div v-if="initialSynced && tabs.length > 1" class="flex min-w-0 justify-center">
+    <div v-if="initialSynced && tabs.length > 1" class="order-last flex w-full min-w-0 justify-center sm:order-none sm:w-auto">
       <NoteTabs v-model="activeTab" :ydoc="ydoc" :tabs="tabs" :read-only="readOnly" mode="topbar" />
     </div>
-    <div class="flex shrink-0 items-center gap-2">
+    <div class="ml-auto flex shrink-0 items-center gap-1.5 sm:ml-0 sm:gap-2">
       <InboxPill v-if="editor && !readOnly" :key="activeTab" :editor="editor" />
       <div class="flex items-center gap-0.5 rounded-full border bg-background/85 p-0.5 backdrop-blur">
         <Button
@@ -290,13 +290,13 @@ async function toggleLink() {
     <NoteDetailsDialog ref="details" :meta="meta" />
   </header>
 
-  <main class="mx-auto max-w-[44rem] px-6 pt-28">
+  <main class="mx-auto max-w-[44rem] px-4 pt-32 sm:px-6 sm:pt-28">
     <div ref="column" class="group/note relative">
       <NoteTabs v-if="initialSynced" v-model="activeTab" :ydoc="ydoc" :tabs="tabs" :read-only="readOnly" mode="add-only" />
       <NoteSkeleton v-if="!initialSynced" :offline="status === 'disconnected'" @retry="provider.connect()" />
       <!-- one editor per tab: everything bound to it remounts with it -->
       <div v-show="initialSynced" :key="activeTab">
-        <BubbleMenu v-if="editor && !readOnly" :editor="editor" :should-show="onlyText" class="flex items-center gap-0.5 rounded-md border bg-popover p-0.5">
+        <BubbleMenu v-if="editor && !readOnly" :editor="editor" :should-show="onlyText" class="flex max-w-[calc(100vw-1rem)] items-center gap-0.5 overflow-x-auto rounded-md border bg-popover p-0.5">
           <Button
             v-for="m in marks" :key="m.name" variant="ghost" size="icon-sm" :aria-label="m.name" :title="`${m.name} (${m.key})`" :aria-pressed="editor.isActive(m.name)"
             :class="editor.isActive(m.name) && 'bg-accent'" @click="editor.chain().focus().toggleMark(m.name).run()"

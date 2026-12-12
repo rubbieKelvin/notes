@@ -34,7 +34,7 @@ defineExpose({ onKeyDown })
 </script>
 
 <template>
-  <div class="z-50 w-72 rounded-md border bg-popover text-sm text-popover-foreground select-none">
+  <div class="z-50 w-[min(18rem,calc(100vw-1rem))] rounded-md border bg-popover text-sm text-popover-foreground select-none">
     <div ref="list" role="listbox" :aria-label="label" class="max-h-[min(400px,50vh)] overflow-y-auto p-1">
       <p v-if="!items.length" class="px-3 py-6 text-center text-sm text-muted-foreground">No results{{ query ? ` for “${query}”` : '' }}</p>
       <section v-for="[name, rows] in groups" :key="name" class="pb-1">
@@ -55,7 +55,7 @@ defineExpose({ onKeyDown })
         </div>
       </section>
     </div>
-    <footer class="flex gap-3 border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+    <footer class="hidden gap-3 border-t px-3 py-1.5 text-[11px] text-muted-foreground sm:flex">
       <span><kbd class="font-sans">↑↓</kbd> navigate</span><span><kbd class="font-sans">↵</kbd> insert</span><span><kbd class="font-sans">esc</kbd> close</span>
     </footer>
   </div>

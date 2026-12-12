@@ -80,8 +80,8 @@ const roleLabel = (r: string) => ROLES.find((x) => x.id === r)?.label ?? r
         <DialogDescription>Invite people by email. Anyone without an account signs up with a code we email them.</DialogDescription>
       </DialogHeader>
 
-      <form class="flex min-w-0 gap-2" @submit.prevent="invite">
-        <Input v-model="email" type="email" required placeholder="name@example.com" aria-label="Email to share with" class="min-w-0 flex-1" />
+      <form class="flex min-w-0 flex-wrap gap-2 sm:flex-nowrap" @submit.prevent="invite">
+        <Input v-model="email" type="email" required placeholder="name@example.com" aria-label="Email to share with" class="min-w-[10rem] flex-1" />
         <Select v-model="role">
           <SelectTrigger class="w-32" aria-label="Access for new person"><SelectValue /></SelectTrigger>
           <SelectContent class="z-[1001]">
@@ -107,7 +107,7 @@ const roleLabel = (r: string) => ROLES.find((x) => x.id === r)?.label ?? r
               <span class="truncate text-xs text-muted-foreground">{{ s.name ? s.email : 'Invite sent · no account yet' }}</span>
             </span>
             <Select :model-value="s.role" @update:model-value="setRole(s, $event as 'view' | 'edit')">
-              <SelectTrigger size="sm" class="w-28 border-0" :aria-label="`Access for ${s.email}`"><SelectValue>{{ roleLabel(s.role) }}</SelectValue></SelectTrigger>
+              <SelectTrigger size="sm" class="w-24 border-0 sm:w-28" :aria-label="`Access for ${s.email}`"><SelectValue>{{ roleLabel(s.role) }}</SelectValue></SelectTrigger>
               <SelectContent class="z-[1001]">
                 <SelectItem v-for="r in ROLES" :key="r.id" :value="r.id">{{ r.label }}</SelectItem>
               </SelectContent>

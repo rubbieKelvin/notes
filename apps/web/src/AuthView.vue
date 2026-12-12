@@ -51,11 +51,11 @@ function onCode() {
 </script>
 
 <template>
-  <main class="relative flex min-h-screen items-center justify-center bg-muted/40 px-6">
+  <main class="relative flex min-h-screen items-center justify-center bg-muted/40 px-4 sm:px-6">
     <Button variant="ghost" size="icon-sm" class="absolute top-4 right-4" :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'" :title="isDark ? 'Light theme' : 'Dark theme'" @click="toggleTheme">
       <component :is="isDark ? Sun : Moon" class="size-4" />
     </Button>
-    <div class="w-full max-w-sm rounded-xl border bg-card p-8">
+    <div class="w-full max-w-sm rounded-xl border bg-card p-6 sm:p-8">
       <div class="mb-8 flex items-center gap-2">
         <span class="grid size-7 place-items-center rounded-md bg-primary text-sm font-medium text-primary-foreground">o</span>
         <span class="font-medium">opennotes</span>

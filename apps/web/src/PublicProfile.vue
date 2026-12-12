@@ -26,11 +26,11 @@ api<Profile>(`/v1/public/@${props.username}`)
     </Button>
     <Button as="a" href="/" variant="ghost" size="sm">opennotes</Button>
   </header>
-  <main v-if="profile" class="mx-auto max-w-5xl px-6 pb-24">
-    <section class="flex items-center gap-5 py-10">
-      <span class="grid size-20 shrink-0 place-items-center rounded-full bg-primary/10 text-3xl uppercase text-primary">{{ profile.name[0] }}</span>
+  <main v-if="profile" class="mx-auto max-w-5xl px-4 pb-20 sm:px-6 sm:pb-24">
+    <section class="flex flex-col items-center gap-4 py-8 text-center sm:flex-row sm:gap-5 sm:py-10 sm:text-left">
+      <span class="grid size-16 shrink-0 place-items-center rounded-full bg-primary/10 text-2xl uppercase text-primary sm:size-20 sm:text-3xl">{{ profile.name[0] }}</span>
       <div>
-        <h1 class="text-3xl tracking-tight">{{ profile.name }}</h1>
+        <h1 class="text-2xl tracking-tight sm:text-3xl">{{ profile.name }}</h1>
         <p class="text-muted-foreground">@{{ profile.username }} · {{ profile.notes.length }} public {{ profile.notes.length === 1 ? 'note' : 'notes' }}</p>
       </div>
     </section>

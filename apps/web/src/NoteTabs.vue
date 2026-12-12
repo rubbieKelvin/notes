@@ -138,6 +138,6 @@ async function remove(t: Tab, i: number) {
     <Button v-if="!readOnly" variant="ghost" size="icon-sm" :class="mode === 'topbar' && 'size-7 rounded-full'" class="shrink-0 text-muted-foreground" aria-label="Add tab" title="Add tab" @click="add"><Plus /></Button>
   </nav>
   <div v-else-if="tabs.length <= 1 && !readOnly && mode !== 'topbar'" class="-mt-8 mb-2 flex justify-end">
-    <Button variant="ghost" size="sm" class="text-muted-foreground opacity-0 transition-opacity group-hover/note:opacity-100 focus-visible:opacity-100" @click="add"><Plus />Add tab</Button>
+    <Button variant="ghost" size="sm" class="text-muted-foreground opacity-100 transition-opacity sm:opacity-0 sm:group-hover/note:opacity-100 focus-visible:opacity-100" @click="add"><Plus />Add tab</Button>
   </div>
 </template>

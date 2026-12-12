@@ -69,7 +69,7 @@ const dragEnd = (e: DragEvent, item: Item) => e.dataTransfer?.dropEffect !== 'no
         <span class="relative flex size-2"><span class="absolute inline-flex size-full animate-ping rounded-full bg-ai-300 opacity-75" /><span class="relative size-2 rounded-full bg-ai-500" /></span>{{ items.length }} AI
       </Button>
     </PopoverTrigger>
-    <PopoverContent align="end" class="max-h-[70vh] w-[26rem] overflow-y-auto p-0">
+    <PopoverContent align="end" class="max-h-[70vh] w-[min(26rem,calc(100vw-1rem))] overflow-y-auto p-0">
       <header class="sticky top-0 z-[1] flex items-center gap-2 border-b bg-popover px-4 py-3">
         <Sparkles class="size-4 text-ai-500" />
         <h2 class="text-sm font-semibold">AI inbox</h2>

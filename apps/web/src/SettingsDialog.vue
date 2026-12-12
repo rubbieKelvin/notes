@@ -173,19 +173,19 @@ const origin = location.origin
 <template>
   <Dialog v-model:open="open">
     <DialogContent class="h-[min(40rem,90vh)] gap-0 overflow-hidden p-0 sm:max-w-3xl">
-      <TabsRoot v-model="tab" orientation="vertical" class="grid h-full min-h-0 grid-cols-[13rem_1fr]">
-        <aside class="flex flex-col gap-4 border-r bg-muted/40 p-3">
-          <DialogHeader class="px-2 pt-2"><DialogTitle class="text-base font-medium">Settings</DialogTitle></DialogHeader>
-          <TabsList class="grid gap-0.5" aria-label="Settings sections">
+      <TabsRoot v-model="tab" orientation="vertical" class="grid h-full min-h-0 grid-cols-1 grid-rows-[auto_1fr] sm:grid-cols-[13rem_1fr] sm:grid-rows-1">
+        <aside class="flex flex-col gap-2 border-b bg-muted/40 p-3 sm:gap-4 sm:border-r sm:border-b-0">
+          <DialogHeader class="px-2 pt-1 sm:pt-2"><DialogTitle class="text-base font-medium">Settings</DialogTitle></DialogHeader>
+          <TabsList class="flex gap-1 overflow-x-auto sm:grid sm:gap-0.5" aria-label="Settings sections">
             <TabsTrigger
               v-for="t in TABS" :key="t.id" :value="t.id"
-              class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground data-[state=active]:bg-background data-[state=active]:text-foreground"
+              class="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground data-[state=active]:bg-background data-[state=active]:text-foreground"
             ><component :is="t.icon" class="size-4" />{{ t.label }}</TabsTrigger>
           </TabsList>
         </aside>
 
         <div class="min-h-0 overflow-y-auto">
-          <TabsContent value="profile" class="grid content-start gap-6 p-6 outline-none">
+          <TabsContent value="profile" class="grid content-start gap-6 p-4 outline-none sm:p-6">
             <header>
               <h3 class="text-lg">Profile</h3>
               <p class="text-sm text-muted-foreground">How you appear on your avatar and to people drawing on a canvas with you.</p>
@@ -213,7 +213,7 @@ const origin = location.origin
               </div>
               <Button type="submit" class="justify-self-start" :disabled="nameBusy || !profileChanged">Save profile</Button>
             </form>
-            <dl class="grid max-w-sm grid-cols-[8rem_1fr] gap-y-2 text-sm">
+            <dl class="grid max-w-sm grid-cols-1 gap-y-1 text-sm sm:grid-cols-[8rem_1fr] sm:gap-y-2">
               <dt class="text-muted-foreground">Email</dt><dd>{{ me.email }}<span class="block text-xs text-muted-foreground">Sign-in links are sent here.</span></dd>
               <dt class="text-muted-foreground">Member since</dt><dd>{{ memberSince }}</dd>
             </dl>
@@ -233,7 +233,7 @@ const origin = location.origin
             </div>
           </TabsContent>
 
-          <TabsContent value="ai" class="grid content-start gap-4 p-6 outline-none">
+          <TabsContent value="ai" class="grid content-start gap-4 p-4 outline-none sm:p-6">
             <header>
               <h3 class="text-lg">AI provider</h3>
               <p class="text-sm text-muted-foreground">Margin notes and canvas annotations run on your own account with the provider you choose. Keys are stored encrypted and never sent back to the browser.</p>
@@ -255,7 +255,7 @@ const origin = location.origin
                 v-model="keyInput" type="password" autocomplete="off" aria-label="API key"
                 :placeholder="keepsSavedKey ? 'Leave blank to keep your saved key' : provider === 'custom' ? 'API key (optional for local servers)' : 'API key'"
               />
-              <div class="flex gap-2">
+              <div class="flex flex-col gap-2 sm:flex-row">
                 <ModelPicker v-model="model" :models="models" :loading="aiBusy" @load="loadModels" />
                 <Button type="submit" :disabled="aiBusy || !model">{{ aiBusy ? 'Checking…' : 'Save' }}</Button>
               </div>
@@ -263,7 +263,7 @@ const origin = location.origin
             <p v-if="aiError" role="alert" class="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">{{ aiError }}</p>
           </TabsContent>
 
-          <TabsContent value="tokens" class="grid content-start gap-4 p-6 outline-none">
+          <TabsContent value="tokens" class="grid content-start gap-4 p-4 outline-none sm:p-6">
             <header>
               <h3 class="text-lg">API tokens</h3>
               <p class="text-sm text-muted-foreground"><em>ingest</em> lets scripts and <code>opennotes push</code> drop notes in your AI inbox. <em>mcp</em> lets agents read pages you expose.</p>
@@ -296,7 +296,7 @@ const origin = location.origin
             </div>
           </TabsContent>
 
-          <TabsContent value="account" class="grid content-start gap-6 p-6 outline-none">
+          <TabsContent value="account" class="grid content-start gap-6 p-4 outline-none sm:p-6">
             <header>
               <h3 class="text-lg">Account</h3>
               <p class="text-sm text-muted-foreground">Where you're signed in, and leaving for good.</p>

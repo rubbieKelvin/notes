@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
   ArrowDown, ArrowLeft, ArrowUp, BookOpen, ChevronDown, ChevronRight, Copy, Ellipsis,
-  FilePlus2, FileText, FolderPlus, Globe, Import, Lock, Pencil, Rocket, Settings, Share2, Trash2,
+  FilePlus2, FileText, FolderPlus, Globe, Import, Lock, Menu, Pencil, Rocket, Settings, Share2, Trash2, X,
 } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { api, errorText, type DocInfo, type Me } from './api'
@@ -24,6 +24,7 @@ const pages = ref<DraftPage[]>([])
 const versions = ref<SpaceVersion[]>([])
 const activePageId = ref<string>('')
 const collapsed = ref(new Set<string>())
+const mobileNavOpen = ref(false)
 const loading = ref(true)
 const missing = ref(false)
 
@@ -46,6 +47,7 @@ const readerUrl = computed(() =>
 function selectPage(p: DraftPage) {
   if (p.kind !== 'page') return
   activePageId.value = p.id
+  mobileNavOpen.value = false
   history.replaceState(null, '', `/spaces/${props.spaceId}/${p.id}`)
 }
 
@@ -425,7 +427,11 @@ const visibleRows = computed(() => {
   </main>
 
   <div v-else class="flex min-h-screen flex-col">
-    <header class="sticky top-0 z-40 flex h-13 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur">
+    <header class="sticky top-0 z-40 flex h-13 items-center gap-1.5 border-b bg-background/90 px-2.5 backdrop-blur sm:gap-2 sm:px-3">
+      <Button variant="ghost" size="icon-xs" class="lg:hidden" aria-label="Toggle pages" @click="mobileNavOpen = !mobileNavOpen">
+        <X v-if="mobileNavOpen" class="size-4" />
+        <Menu v-else class="size-4" />
+      </Button>
       <UserMenu :me="me" />
       <Button as="a" href="/spaces" variant="ghost" size="icon-xs" aria-label="All documentation" title="All documentation">
         <ArrowLeft class="size-4" />
@@ -439,29 +445,33 @@ const visibleRows = computed(() => {
           <BookOpen v-else class="size-3.5" />
         </span>
         <span class="truncate text-sm font-medium">{{ space.title }}</span>
-        <Badge v-if="syncLabel && activePage" variant="secondary" class="text-[11px]" :class="syncCls">{{ syncLabel }}</Badge>
+        <Badge v-if="syncLabel && activePage" variant="secondary" class="hidden text-[11px] sm:inline-flex" :class="syncCls">{{ syncLabel }}</Badge>
       </div>
 
-      <div class="ml-auto flex items-center gap-1.5">
-        <Button v-if="readerUrl" as="a" :href="readerUrl" target="_blank" variant="ghost" size="sm" class="gap-1.5 text-xs">
+      <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+        <Button v-if="readerUrl" as="a" :href="readerUrl" target="_blank" variant="ghost" size="sm" class="gap-1.5 px-2 text-xs sm:px-3" :title="`View ${space?.published_version_label}`">
           <Globe v-if="space?.is_public" class="size-3.5 text-emerald-600" />
           <Lock v-else class="size-3.5" />
-          View {{ space?.published_version_label }}
+          <span class="hidden sm:inline">View {{ space?.published_version_label }}</span>
         </Button>
-        <Button v-if="isOwner" variant="outline" size="sm" class="gap-1.5" @click="openShare">
-          <Share2 class="size-3.5" />Share
+        <Button v-if="isOwner" variant="outline" size="sm" class="gap-1.5 px-2 sm:px-3" aria-label="Share" @click="openShare">
+          <Share2 class="size-3.5" /><span class="hidden sm:inline">Share</span>
         </Button>
         <Button v-if="canEdit" variant="ghost" size="icon-sm" aria-label="Space settings" title="Space settings" @click="openSettings">
           <Settings class="size-4" />
         </Button>
-        <Button v-if="canEdit" size="sm" class="gap-1.5" @click="openPublish">
-          <Rocket class="size-3.5" />Publish
+        <Button v-if="canEdit" size="sm" class="gap-1.5 px-2.5 sm:px-3" aria-label="Publish" @click="openPublish">
+          <Rocket class="size-3.5" /><span class="hidden sm:inline">Publish</span>
         </Button>
       </div>
     </header>
 
-    <div class="flex min-h-0 flex-1">
-      <aside class="flex w-68 shrink-0 flex-col border-r bg-muted/20">
+    <div class="relative flex min-h-0 flex-1">
+      <div v-if="mobileNavOpen" class="fixed inset-0 top-13 z-20 bg-black/30 lg:hidden" @click="mobileNavOpen = false" />
+      <aside
+        class="fixed inset-y-13 bottom-0 left-0 z-30 flex w-68 shrink-0 flex-col border-r bg-background transition-transform lg:static lg:translate-x-0 lg:bg-muted/20"
+        :class="mobileNavOpen ? 'translate-x-0' : '-translate-x-full'"
+      >
         <div class="flex items-center justify-between border-b px-3 py-2">
           <span class="text-xs font-medium text-muted-foreground">Pages</span>
           <div v-if="canEdit" class="flex items-center gap-0.5">
@@ -511,7 +521,7 @@ const visibleRows = computed(() => {
 
             <DropdownMenu v-if="canEdit" :modal="false">
               <DropdownMenuTrigger as-child>
-                <Button variant="ghost" size="icon-xs" class="size-5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
+                <Button variant="ghost" size="icon-xs" class="size-5 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100">
                   <Ellipsis class="size-3.5" />
                 </Button>
               </DropdownMenuTrigger>

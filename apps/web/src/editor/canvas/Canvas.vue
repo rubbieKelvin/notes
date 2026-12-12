@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useMediaQuery } from '@vueuse/core'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import type { Awareness } from 'y-protocols/awareness'
 import type * as Y from 'yjs'
@@ -18,6 +19,7 @@ const props = defineProps<{ ydoc: Y.Doc; map: ShapeMap; canvasId: string; docId:
 const emit = defineEmits<{ toggleExpand: []; togglePure: []; collapse: []; selection: [count: number] }>()
 
 const store = createStore(props.ydoc, props.map)
+const isNarrow = useMediaQuery('(max-width: 639px)')
 const root = ref<HTMLDivElement>()
 const fileInput = ref<HTMLInputElement>()
 
@@ -543,11 +545,11 @@ defineExpose({
     </svg>
 
     <div
-      v-if="!pure && !readOnly" data-chrome class="absolute bottom-3 left-1/2 -translate-x-1/2 transition-opacity duration-150"
+      v-if="!pure && !readOnly" data-chrome class="absolute bottom-3 left-1/2 max-w-[calc(100%-1rem)] -translate-x-1/2 transition-opacity duration-150"
       :class="showToolbar ? 'opacity-100' : 'pointer-events-none opacity-0'" :inert="!showToolbar"
     >
       <Toolbar
-        :tool="tool" :style="style" :compact="!expanded" @menu="menuOpen = $event" @tool="tool = $event" @color="setStyle('color', $event)" @size="setStyle('size', $event)"
+        :tool="tool" :style="style" :compact="!expanded || isNarrow" @menu="menuOpen = $event" @tool="tool = $event" @color="setStyle('color', $event)" @size="setStyle('size', $event)"
         @fill="setStyle('fill', $event)" @font-family="setStyle('fontFamily', $event)" @font-size="setStyle('fontSize', $event)" @font-weight="setStyle('fontWeight', $event)"
         @image="fileInput?.click()" @undo="store.undo.undo()" @redo="store.undo.redo()"
       />
@@ -557,7 +559,7 @@ defineExpose({
       @tool="tool = $event" @color="setStyle('color', $event)" @size="setStyle('size', $event)"
       @fill="setStyle('fill', $event)" @font-family="setStyle('fontFamily', $event)" @font-size="setStyle('fontSize', $event)"
     />
-    <div v-if="expanded && !pure" data-chrome class="absolute right-3 bottom-3">
+    <div v-if="expanded && !pure" data-chrome class="absolute right-3 bottom-3 hidden sm:block">
       <Minimap :sorted="store.sorted.value" :shapes="store.shapes.value" :content="contentBounds()" :viewport="viewport" @center="centerOn" />
     </div>
     <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden @change="onFiles" />

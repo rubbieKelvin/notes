@@ -134,7 +134,8 @@ function close() {
 function positionCard(el: HTMLElement) {
   const box = props.column.getBoundingClientRect()
   const r = el.getBoundingClientRect()
-  const maxLeft = Math.max(0, box.width - CARD_W)
+  const cardW = Math.min(CARD_W, box.width)
+  const maxLeft = Math.max(0, box.width - cardW)
   left.value = Math.max(0, Math.min(r.left - box.left, maxLeft))
   top.value = r.bottom - box.top + 8
 }
@@ -173,6 +174,18 @@ function onMouseOut(e: MouseEvent) {
   if (!target || target !== currentEl) return
   if ((e.relatedTarget as HTMLElement | null)?.closest('[data-ai-chat-card]')) return
   scheduleHide()
+}
+
+function onClickAnchor(e: MouseEvent) {
+  const target = (e.target as HTMLElement | null)?.closest('[data-whisper-id], [data-ai-marker-id]') as HTMLElement | null
+  if (!target) return
+  const whisperId = target.getAttribute('data-whisper-id')
+  const markerId = target.getAttribute('data-ai-marker-id')
+  const id = whisperId || markerId
+  if (!id) return
+  const kind: 'margin' | 'marker' = whisperId ? 'margin' : 'marker'
+  openAnchor(target, id, kind, false)
+  pinned.value = true
 }
 
 function onDocumentMouseDown(e: MouseEvent) {
@@ -330,6 +343,7 @@ onMounted(() => {
   const dom = props.editor.view.dom
   dom.addEventListener('mouseover', onMouseOver)
   dom.addEventListener('mouseout', onMouseOut)
+  dom.addEventListener('click', onClickAnchor)
   document.addEventListener('mousedown', onDocumentMouseDown)
   props.editor.on('update', onEditorUpdate)
   if (props.ydoc) aiChatsOf(props.ydoc).observe(onMapChange)
@@ -340,6 +354,7 @@ onBeforeUnmount(() => {
   const dom = props.editor.view.dom
   dom.removeEventListener('mouseover', onMouseOver)
   dom.removeEventListener('mouseout', onMouseOut)
+  dom.removeEventListener('click', onClickAnchor)
   document.removeEventListener('mousedown', onDocumentMouseDown)
   props.editor.off('update', onEditorUpdate)
   if (props.ydoc) aiChatsOf(props.ydoc).unobserve(onMapChange)
@@ -352,7 +367,7 @@ onBeforeUnmount(() => {
     data-ai-chat-card
     role="dialog"
     aria-label="AI chat"
-    class="absolute z-40 flex w-[30rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg"
+    class="absolute z-40 flex w-[min(30rem,100%)] flex-col overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg"
     :style="{ top: `${top}px`, left: `${left}px` }"
     @mouseenter="clearHide"
     @mouseleave="scheduleHide"

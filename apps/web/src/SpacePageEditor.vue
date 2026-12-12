@@ -93,8 +93,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex min-w-0 flex-1 justify-center">
-    <div ref="column" class="relative w-full max-w-3xl px-8 py-10">
-      <h1 class="mb-6 text-3xl font-bold tracking-tight">{{ pageTitle }}</h1>
+    <div ref="column" class="relative w-full max-w-3xl px-4 py-6 sm:px-8 sm:py-10">
+      <h1 class="mb-6 text-2xl font-bold tracking-tight sm:text-3xl">{{ pageTitle }}</h1>
       <NoteSkeleton v-if="!ready" />
       <EditorContent v-else-if="editor" :editor="editor" />
       <LinkHoverCard v-if="editor && column && ready" :editor="editor" :column="column" :read-only="readOnly" />

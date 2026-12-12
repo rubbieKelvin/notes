@@ -54,21 +54,21 @@ async function create() {
 </script>
 
 <template>
-  <header class="sticky top-0 z-40 flex items-center gap-3 border-b bg-background/85 px-4 py-3 backdrop-blur">
+  <header class="sticky top-0 z-40 flex flex-wrap items-center gap-2 border-b bg-background/85 px-3 py-2.5 backdrop-blur sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-3">
     <UserMenu :me="me" />
     <h1 class="text-sm font-medium">All notes</h1>
-    <div class="ml-auto flex items-center gap-2">
-      <label class="flex h-8 items-center gap-2 rounded-md border bg-background px-2.5 text-sm focus-within:ring-2 focus-within:ring-ring/40">
-        <Search class="size-4 text-muted-foreground" />
-        <input v-model="query" placeholder="Search notes…" aria-label="Search notes" class="w-48 bg-transparent outline-none placeholder:text-muted-foreground" />
+    <div class="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+      <label class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border bg-background px-2.5 text-sm focus-within:ring-2 focus-within:ring-ring/40 sm:flex-initial">
+        <Search class="size-4 shrink-0 text-muted-foreground" />
+        <input v-model="query" placeholder="Search notes…" aria-label="Search notes" class="w-full min-w-0 bg-transparent outline-none placeholder:text-muted-foreground sm:w-48" />
       </label>
       <input ref="fileInput" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" class="hidden" @change="onImportFile" />
-      <Button variant="outline" size="sm" :disabled="importing" @click="fileInput?.click()"><Upload />Import .md</Button>
+      <Button variant="outline" size="sm" :disabled="importing" @click="fileInput?.click()"><Upload /><span class="hidden sm:inline">Import .md</span><span class="sm:hidden">Import</span></Button>
       <Button size="sm" @click="create"><Plus />{{ query.trim() && !shown.length ? `Create “${query.trim()}”` : 'New note' }}</Button>
     </div>
   </header>
 
-  <main class="mx-auto max-w-6xl p-6">
+  <main class="mx-auto max-w-6xl p-4 sm:p-6">
     <div v-if="allTags.length" class="mb-6 flex flex-wrap gap-1.5" role="group" aria-label="Filter by tag">
       <button
         v-for="t in allTags" :key="t" type="button" :aria-pressed="tag === t"

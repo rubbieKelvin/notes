@@ -59,7 +59,7 @@ function update() {
   const r = dom.getBoundingClientRect()
   // inside the block's top-right corner, so it never covers the block above (tables sit just above so header cells stay clear)
   top.value = r.top - box.top + (found.node.type.name === 'table' ? -34 : 6)
-  right.value = box.right - r.right + 6
+  right.value = Math.max(0, box.right - r.right + 6)
   block.value = found
 }
 
@@ -108,7 +108,7 @@ function toPlainLink() {
   <TooltipProvider :delay-duration="300">
     <div
       v-if="block" role="toolbar" :aria-label="`${BLOCKS[block.node.type.name]} actions`"
-      class="absolute z-30 flex items-center gap-0.5 rounded-md border bg-background p-0.5"
+      class="absolute z-30 flex max-w-full items-center gap-0.5 overflow-x-auto rounded-md border bg-background p-0.5"
       :style="{ top: `${top}px`, right: `${right}px` }"
       @mousedown.prevent
     >

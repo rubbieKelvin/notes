@@ -175,7 +175,7 @@ onBeforeUnmount(() => {
     <div class="relative w-full" :class="expanded ? 'h-full' : 'h-96 overflow-hidden rounded-md border'">
       <div
         v-if="expanded"
-        class="absolute top-3 left-3 z-10 flex max-w-[40%] items-center gap-1 rounded-full bg-background/85 p-0.5 pr-2 text-sm backdrop-blur"
+        class="absolute top-2 left-2 z-10 flex max-w-[calc(100vw-1rem)] items-center gap-1 rounded-full bg-background/85 p-0.5 pr-2 text-sm backdrop-blur sm:top-3 sm:left-3 sm:max-w-[40%]"
       >
         <span
           v-if="opts.me"
@@ -214,7 +214,7 @@ onBeforeUnmount(() => {
     <TooltipProvider v-if="!pure" :delay-duration="300">
       <div
         class="absolute z-[1000] flex gap-1"
-        :class="expanded ? 'left-1/2 top-3 -translate-x-1/2' : '-right-10 top-0 flex-col'"
+        :class="expanded ? 'top-12 right-2 sm:top-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2' : 'top-2 right-2 flex-col sm:-right-10 sm:top-0'"
       >
         <Tooltip>
           <TooltipTrigger as-child>

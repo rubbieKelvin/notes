@@ -49,7 +49,7 @@ const pop = 'z-[1001] w-auto p-3'
 </script>
 
 <template>
-  <div class="flex items-center gap-0.5 rounded-lg border bg-background/95 p-1 shadow-sm backdrop-blur" role="toolbar" aria-label="Canvas tools">
+  <div class="flex max-w-[calc(100vw-1rem)] items-center gap-0.5 overflow-x-auto rounded-lg border bg-background/95 p-1 shadow-sm backdrop-blur" role="toolbar" aria-label="Canvas tools">
     <Button
       v-for="t in BASIC" :key="t.id" variant="ghost" size="icon-sm" :aria-label="t.label" :title="`${t.label} (${t.key})`"
       :aria-pressed="tool === t.id" :class="tool === t.id && 'bg-accent text-accent-foreground'" @click="emit('tool', t.id)"

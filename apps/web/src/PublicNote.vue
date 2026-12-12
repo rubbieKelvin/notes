@@ -65,13 +65,13 @@ onBeforeUnmount(() => ydoc.destroy())
 </script>
 
 <template>
-  <header class="flex items-center justify-between px-4 py-3 text-sm">
-    <a v-if="data" :href="`/public/@${data.owner.username}`" class="flex items-center gap-2 rounded-full py-0.5 pr-3 pl-0.5 hover:bg-accent">
-      <span class="grid size-7 place-items-center rounded-full bg-primary/10 text-xs uppercase text-primary">{{ data.owner.name[0] }}</span>
-      <span>{{ data.owner.name }}</span><span class="text-muted-foreground">@{{ data.owner.username }}</span>
+  <header class="flex items-center justify-between gap-2 px-3 py-2.5 text-sm sm:px-4 sm:py-3">
+    <a v-if="data" :href="`/public/@${data.owner.username}`" class="flex min-w-0 items-center gap-2 rounded-full py-0.5 pr-3 pl-0.5 hover:bg-accent">
+      <span class="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs uppercase text-primary">{{ data.owner.name[0] }}</span>
+      <span class="truncate">{{ data.owner.name }}</span><span class="hidden text-muted-foreground sm:inline">@{{ data.owner.username }}</span>
     </a>
     <span v-else />
-    <div class="flex items-center gap-2">
+    <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
       <CommentsPanel v-if="data" :doc-id="id" />
       <Button variant="ghost" size="icon-sm" :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'" :title="isDark ? 'Light theme' : 'Dark theme'" @click="toggleTheme">
         <component :is="isDark ? Sun : Moon" class="size-4" />
@@ -80,8 +80,8 @@ onBeforeUnmount(() => ydoc.destroy())
     </div>
   </header>
 
-  <main v-if="data" ref="column" class="relative mx-auto max-w-[44rem] px-6 pt-12 pb-24">
-    <h1 class="text-4xl tracking-tight">{{ data.note.title || 'Untitled' }}</h1>
+  <main v-if="data" ref="column" class="relative mx-auto max-w-[44rem] px-4 pt-8 pb-20 sm:px-6 sm:pt-12 sm:pb-24">
+    <h1 class="text-2xl tracking-tight sm:text-4xl">{{ data.note.title || 'Untitled' }}</h1>
     <p v-if="data.note.description" class="mt-3 text-lg text-muted-foreground">{{ data.note.description }}</p>
     <p class="mt-4 text-xs text-muted-foreground">Updated {{ ago(data.note.updated_at) }}</p>
     <NoteReactions class="mt-4 mb-10" :doc-id="id" />
@@ -97,7 +97,7 @@ onBeforeUnmount(() => ydoc.destroy())
     </div>
   </main>
   <p v-else-if="error" role="alert" class="p-8 text-sm text-destructive">Couldn't load this note: {{ error }}</p>
-  <main v-else class="mx-auto max-w-[44rem] px-6 pt-12 pb-24">
+  <main v-else class="mx-auto max-w-[44rem] px-4 pt-8 pb-20 sm:px-6 sm:pt-12 sm:pb-24">
     <NoteSkeleton />
   </main>
 </template>
